@@ -559,12 +559,19 @@ function Format-ResolvedConsumable($con, [string]$origin = 'wowsims') {
     }
 }
 
+$ItemSlugAliases = @{
+    'horn_of_veho' = 275736  # Horn of Ve'han renamed in db.json while feralbear bear.gear.siml kept old slug
+}
+
 $Script:UnresolvedItems = New-Object System.Collections.Generic.HashSet[string]
 $Script:UnresolvedEnchants = New-Object System.Collections.Generic.HashSet[string]
 
 function Resolve-ItemSlug([string]$Slug) {
     $s = $Slug.Trim().ToLowerInvariant()
     if (-not $s) { return $null }
+    if ($ItemSlugAliases.ContainsKey($s) -and $itemsById.ContainsKey($ItemSlugAliases[$s])) {
+        return $itemsById[$ItemSlugAliases[$s]]
+    }
 
     # Check explicit _ilvlNN suffix
     $targetIlvl = $null

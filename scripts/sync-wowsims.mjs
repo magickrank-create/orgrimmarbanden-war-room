@@ -455,12 +455,19 @@ async function main() {
     };
   }
 
+  const ITEM_SLUG_ALIASES = {
+    horn_of_veho: 275736, // Horn of Ve'han renamed in db.json while feralbear bear.gear.siml kept old slug
+  };
+
   const unresolvedItems = new Set();
   const unresolvedEnchants = new Set();
 
   function resolveItemSlug(slug) {
     let s = String(slug || '').trim().toLowerCase();
     if (!s) return null;
+    if (ITEM_SLUG_ALIASES[s] && itemsById.has(ITEM_SLUG_ALIASES[s])) {
+      return itemsById.get(ITEM_SLUG_ALIASES[s]);
+    }
     let targetIlvl = null;
     const ilvlMatch = s.match(/^(.+)_ilvl(\d+)$/);
     if (ilvlMatch) { s = ilvlMatch[1]; targetIlvl = Number(ilvlMatch[2]); }
