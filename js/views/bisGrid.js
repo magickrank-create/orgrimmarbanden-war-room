@@ -12,7 +12,7 @@ import {
   wowheadSpellDataAttr,
   wowheadSpellUrl,
   wowheadUrl,
-} from '../constants.js?v=forever11';
+} from '../constants.js?v=forever12';
 import {
   encodeShareHash,
   evaluateRaiderAgainstPreset,
@@ -22,7 +22,7 @@ import {
   saveSelectedChar,
   state,
   toggleOwnedSlot,
-} from '../state.js?v=forever11';
+} from '../state.js?v=forever12';
 import {
   STAT_LABELS,
   compareItems,
@@ -34,8 +34,8 @@ import {
   resetCustomEpWeights,
   scoreEnchant,
   setCustomEpWeight,
-} from '../statWeights.js?v=forever11';
-import { renderTalentViewer } from './talentViewer.js?v=forever11';
+} from '../statWeights.js?v=forever12';
+import { renderTalentViewer } from './talentViewer.js?v=forever12';
 
 function getRecentChangedMap() {
   const map = new Map();
