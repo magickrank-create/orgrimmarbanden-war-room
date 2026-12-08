@@ -90,6 +90,69 @@ const SPEC_ELIGIBILITY = {
   'warrior/protection':  { classId: 1,  armor: [4],          weapons: [1, 2, 4, 7, 9],    ranged: [1, 2, 3, 4], weights: { 2: 2.4, 0: 1.3, 1: 1.2, 22: 2.6, 25: 2.5, 26: 2.5, 23: 2.2, 24: 1.4, 27: 0.12, 28: 0.35, 17: 5.0, 21: 5.5, 14: 0.5, dps: 5.0 } },
 };
 
+const STAT_NAME_TO_ID = {
+  StatStrength: '0', StatAgility: '1', StatStamina: '2', StatIntellect: '3',
+  StatHealingPower: '4', StatSpellDamage: '5', StatArcaneDamage: '6', StatFireDamage: '7',
+  StatFrostDamage: '8', StatHolyDamage: '9', StatNatureDamage: '10', StatShadowDamage: '11',
+  StatSpellPiercing: '12', StatSpirit: '13', StatAttackPower: '14', StatRangedAttackPower: '15',
+  StatFeralAttackPower: '16', StatHitRating: '17', StatCritRating: '18', StatHasteRating: '19',
+  StatArmorPenetration: '20', StatExpertiseRating: '21', StatDefenseRating: '22', StatBlockRating: '23',
+  StatBlockValue: '24', StatDodgeRating: '25', StatParryRating: '26', StatArmor: '27',
+  StatBonusArmor: '28', StatHealth: '29', StatMana: '30', StatMP5: '31',
+  StatPhysicalDamage: '37', StatArmorNoMods: '38', StatHP5: '39',
+};
+
+const PSEUDO_STAT_NAME_TO_KEY = {
+  PseudoStatMainHandDps: 'mhDps',
+  PseudoStatOffHandDps: 'ohDps',
+  PseudoStatRangedDps: 'rangedDps',
+};
+
+const SPEC_EP_META = {
+  'druid/balance':       { unit: 'DPS', dpsPerEp: 0.90 },
+  'druid/feralbear':     { unit: 'EP',  dpsPerEp: 1.00 },
+  'druid/feralcat':      { unit: 'DPS', dpsPerEp: 1.00 },
+  'druid/restoration':   { unit: 'HPS', dpsPerEp: 0.45 },
+  'hunter/dps':          { unit: 'DPS', dpsPerEp: 1.25 },
+  'mage/dps':            { unit: 'DPS', dpsPerEp: 0.90 },
+  'paladin/holy':        { unit: 'HPS', dpsPerEp: 0.45 },
+  'paladin/protection':  { unit: 'EP',  dpsPerEp: 1.00 },
+  'paladin/retribution': { unit: 'DPS', dpsPerEp: 0.28 },
+  'priest/dps':          { unit: 'DPS', dpsPerEp: 0.90 },
+  'priest/healer':       { unit: 'HPS', dpsPerEp: 0.45 },
+  'rogue/dps':           { unit: 'DPS', dpsPerEp: 0.28 },
+  'shaman/elemental':    { unit: 'DPS', dpsPerEp: 0.90 },
+  'shaman/enhancement':  { unit: 'DPS', dpsPerEp: 0.28 },
+  'shaman/restoration':  { unit: 'HPS', dpsPerEp: 0.45 },
+  'warlock/dps':         { unit: 'DPS', dpsPerEp: 0.90 },
+  'warrior/dps':         { unit: 'DPS', dpsPerEp: 0.28 },
+  'warrior/protection':  { unit: 'EP',  dpsPerEp: 1.00 },
+};
+
+const FALLBACK_EP_WEIGHTS = {
+  'mage/dps': [
+    { name: 'Fire',   stats: { 5: 1.0, 7: 1.0, 17: 1.35, 18: 0.90, 19: 1.05, 3: 0.30, 12: 0.50 }, pseudo: {} },
+    { name: 'Frost',  stats: { 5: 1.0, 8: 1.0, 17: 1.35, 18: 0.80, 19: 1.10, 3: 0.30, 12: 0.50 }, pseudo: {} },
+    { name: 'Arcane', stats: { 5: 1.0, 6: 1.0, 17: 1.30, 18: 0.85, 19: 1.15, 3: 0.45, 31: 0.25 }, pseudo: {} },
+  ],
+  'warlock/dps': [
+    { name: 'Shadow / Affliction', stats: { 5: 1.0, 11: 0.95, 17: 1.35, 18: 0.85, 19: 1.05, 3: 0.25, 12: 0.50 }, pseudo: {} },
+    { name: 'Destruction (Fire)',  stats: { 5: 1.0, 7: 0.95,  17: 1.35, 18: 0.95, 19: 1.00, 3: 0.25, 12: 0.50 }, pseudo: {} },
+  ],
+  'paladin/protection': [
+    { name: 'Balanced Tank', stats: { 2: 1.15, 22: 0.65, 25: 0.60, 26: 0.60, 23: 0.55, 24: 0.45, 27: 0.15, 28: 0.15, 5: 0.85, 9: 0.70, 0: 0.45, 17: 0.50, 21: 0.60 }, pseudo: { mhDps: 2.20 } },
+  ],
+  'shaman/restoration': [
+    { name: 'Raid Healing', stats: { 4: 1.0, 31: 1.60, 3: 0.55, 18: 0.65, 19: 0.65, 13: 0.25 }, pseudo: {} },
+  ],
+  'druid/restoration': [
+    { name: 'Raid Healing', stats: { 4: 1.0, 31: 1.40, 13: 0.80, 3: 0.45, 19: 0.55, 18: 0.45 }, pseudo: {} },
+  ],
+  'paladin/holy': [
+    { name: 'Raid Healing', stats: { 4: 1.0, 18: 0.85, 3: 0.75, 31: 1.40, 19: 0.55, 13: 0.15 }, pseudo: {} },
+  ],
+};
+
 async function fetchText(url) {
   const res = await fetch(url, { headers: HEADERS });
   if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
@@ -561,6 +624,157 @@ async function main() {
     return 'Pre-Raid';
   }
 
+  function extractBalancedSpan(text, openIdx, openCh, closeCh) {
+    if (openIdx < 0 || openIdx >= text.length || text[openIdx] !== openCh) return null;
+    let depth = 0;
+    for (let i = openIdx; i < text.length; i++) {
+      if (text[i] === openCh) depth++;
+      else if (text[i] === closeCh) {
+        depth--;
+        if (depth === 0) return { body: text.slice(openIdx + 1, i), endIdx: i };
+      }
+    }
+    return null;
+  }
+
+  function parseStatsFromMapBlock(exprText) {
+    const stats = {};
+    const pseudo = {};
+    const fm = exprText.match(/Stats\.fromMap\s*\(/);
+    if (!fm) return { stats, pseudo };
+    const outer = extractBalancedSpan(exprText, fm.index + fm[0].length - 1, '(', ')');
+    if (!outer) return { stats, pseudo };
+    const inner = outer.body;
+    const b1 = inner.indexOf('{');
+    if (b1 >= 0) {
+      const span1 = extractBalancedSpan(inner, b1, '{', '}');
+      if (span1) {
+        for (const sm of span1.body.matchAll(/\[Stat\.(\w+)\]\s*:\s*(-?\d+(?:\.\d+)?)/g)) {
+          const id = STAT_NAME_TO_ID[sm[1]];
+          if (id !== undefined) stats[id] = Math.round(Number(sm[2]) * 1000) / 1000;
+        }
+        const b2 = inner.indexOf('{', span1.endIdx + 1);
+        if (b2 >= 0) {
+          const span2 = extractBalancedSpan(inner, b2, '{', '}');
+          if (span2) {
+            for (const pm of span2.body.matchAll(/\[PseudoStat\.(\w+)\]\s*:\s*(-?\d+(?:\.\d+)?)/g)) {
+              const key = PSEUDO_STAT_NAME_TO_KEY[pm[1]];
+              if (key) pseudo[key] = Math.round(Number(pm[2]) * 1000) / 1000;
+            }
+          }
+        }
+      }
+    }
+    return { stats, pseudo };
+  }
+
+  let feralEpCache = null;
+  async function getFeralEpVars() {
+    if (feralEpCache) return feralEpCache;
+    const vars = {};
+    try {
+      const ftxt = await fetchText(`${RAW_BASE}ui/specs/druid/feral_ep.ts`);
+      for (const vm of ftxt.matchAll(/(?:export\s+)?const\s+(CatEp|BearEp)\s*=/g)) {
+        vars[vm[1]] = parseStatsFromMapBlock(ftxt.slice(vm.index + vm[0].length));
+      }
+      if (vars.CatEp && vars.BearEp) {
+        const hyStats = {};
+        for (const [k, v] of Object.entries(vars.CatEp.stats)) hyStats[k] = Math.round(v * 0.5 * 1000) / 1000;
+        for (const [k, v] of Object.entries(vars.BearEp.stats)) hyStats[k] = Math.round(((hyStats[k] || 0) + v * 0.5) * 1000) / 1000;
+        const hyPseudo = {};
+        for (const [k, v] of Object.entries(vars.CatEp.pseudo)) hyPseudo[k] = Math.round(v * 0.5 * 1000) / 1000;
+        for (const [k, v] of Object.entries(vars.BearEp.pseudo)) hyPseudo[k] = Math.round(((hyPseudo[k] || 0) + v * 0.5) * 1000) / 1000;
+        vars.HybridEp = { stats: hyStats, pseudo: hyPseudo };
+      }
+    } catch {}
+    feralEpCache = vars;
+    return vars;
+  }
+
+  async function parsePresetsTsEpWeights(tsText, sid) {
+    const epList = [];
+    const epVarToName = new Map();
+    const epMeta = SPEC_EP_META[sid] || { unit: 'DPS', dpsPerEp: 0.50 };
+    const varAliases = {};
+    if (sid.startsWith('druid/feral')) {
+      Object.assign(varAliases, await getFeralEpVars());
+      for (const am of tsText.matchAll(/(?:export\s+)?const\s+(\w+)\s*=\s*(CatEp|BearEp|HybridEp)\s*;/g)) {
+        if (varAliases[am[2]]) varAliases[am[1]] = varAliases[am[2]];
+      }
+    }
+
+    const seenEpNames = new Set();
+    for (const em of tsText.matchAll(/(?:(?:export\s+)?const\s+(\w+)\s*=\s*)?(?:PresetUtils\.)?makePresetEpWeights\s*\(/g)) {
+      const vName = em[1];
+      const openIdx = em.index + em[0].length - 1;
+      const span = extractBalancedSpan(tsText, openIdx, '(', ')');
+      if (!span) continue;
+      const nm = span.body.trim().match(/^['"]([^'"]+)['"]\s*,\s*([\s\S]+)$/);
+      if (!nm) continue;
+      const epName = nm[1].trim();
+      const expr = nm[2].trim();
+      let parsed = null;
+      if (expr.includes('Stats.fromMap')) parsed = parseStatsFromMapBlock(expr);
+      else {
+        const rm = expr.match(/^(\w+)/);
+        if (rm && varAliases[rm[1]]) parsed = varAliases[rm[1]];
+      }
+      if (!parsed) continue;
+      if (!Object.keys(parsed.stats).length && !Object.keys(parsed.pseudo).length) continue;
+      if (vName) epVarToName.set(vName, epName);
+      if (seenEpNames.has(epName)) continue;
+      seenEpNames.add(epName);
+      epList.push({
+        name: epName,
+        unit: epMeta.unit,
+        dpsPerEp: epMeta.dpsPerEp,
+        source: 'wowsims',
+        stats: parsed.stats,
+        pseudo: parsed.pseudo,
+      });
+    }
+
+    if (!epList.length && FALLBACK_EP_WEIGHTS[sid]) {
+      for (const fb of FALLBACK_EP_WEIGHTS[sid]) {
+        epList.push({
+          name: fb.name,
+          unit: epMeta.unit,
+          dpsPerEp: epMeta.dpsPerEp,
+          source: 'calibrated',
+          stats: { ...fb.stats },
+          pseudo: { ...fb.pseudo },
+        });
+      }
+    }
+    return { list: epList, varToName: epVarToName };
+  }
+
+  function matchEpPresetName(presetName, epList) {
+    if (!epList?.length) return '';
+    const pLow = String(presetName || '').toLowerCase();
+    let bestName = epList[0].name;
+    let bestScore = -1;
+    for (const ep of epList) {
+      const eLow = ep.name.toLowerCase();
+      if (eLow === pLow) return ep.name;
+      let score = 0;
+      for (const tok of eLow.split(/[^a-z0-9]+/)) {
+        if (tok.length >= 2 && pLow.includes(tok)) score += 10;
+      }
+      if ((/\bhc\b|holy/.test(pLow)) && eLow.includes('holy')) score += 8;
+      if (pLow.includes('disc') && eLow.includes('disc')) score += 8;
+      if (pLow.includes('aff') && /affliction|shadow/.test(eLow)) score += 8;
+      if (pLow.includes('destro') && /fire|destro/.test(eLow)) score += 8;
+      if (pLow.includes('demo') && /shadow|fire/.test(eLow)) score += 4;
+      if (/combat|sinister|\bss\b|venom|sword/.test(pLow) && eLow.includes('sinister')) score += 8;
+      if (/backstab|\bbs\b|dagger/.test(pLow) && eLow.includes('dagger')) score += 8;
+      if (/muti|asn/.test(pLow) && eLow.includes('assassination')) score += 8;
+      if (/sub|hemo/.test(pLow) && eLow.includes('subtlety')) score += 8;
+      if (score > bestScore) { bestScore = score; bestName = ep.name; }
+    }
+    return bestName;
+  }
+
   console.log('[3/5] Discovering specs and fetching presets...');
   const specPaths = new Map();
   for (const node of treeInfo.tree || []) {
@@ -663,16 +877,27 @@ async function main() {
 
     const gearVarToTalent = new Map();
     const officialBuilds = [];
+    const epParsed = await parsePresetsTsEpWeights(presetsTs, sid);
+    const epVarToName = epParsed.varToName;
+    const buildNameToEp = new Map();
+    const gearVarToEp = new Map();
 
     for (const bm of presetsTs.matchAll(/makePresetBuild\(\s*['"]([^'"]+)['"]\s*,\s*\{([\s\S]*?)\}\s*\)/g)) {
       const bName = bm[1];
       const grpM = bm[2].match(/\bgroup\s*:\s*['"]([^'"]+)['"]/);
       const gm2 = bm[2].match(/\bgear\s*:\s*(\w+)/);
       const tm2 = bm[2].match(/\btalents\s*:\s*(\w+)/);
+      const em2 = bm[2].match(/\bepWeights\s*:\s*(\w+)/);
       const gVar = gm2?.[1] || '';
+      const eVar = em2?.[1] || '';
+      const epName = eVar ? (epVarToName.get(eVar) || '') : '';
+      if (epName) {
+        buildNameToEp.set(bName, epName);
+        if (gVar && !gearVarToEp.has(gVar)) gearVarToEp.set(gVar, epName);
+      }
       const tStr = tm2?.[1] ? (talentVarToString.get(tm2[1]) || '') : '';
       if (gVar && tStr && !gearVarToTalent.has(gVar)) gearVarToTalent.set(gVar, tStr);
-      officialBuilds.push({ name: bName, group: grpM?.[1] || '', gearVar: gVar, talents: tStr, talentName: talentNameByString.get(tStr) || bName });
+      officialBuilds.push({ name: bName, group: grpM?.[1] || '', gearVar: gVar, epName, talents: tStr, talentName: talentNameByString.get(tStr) || bName });
     }
     for (const bm of presetsTs.matchAll(/\bbuild\(\s*['"]([^'"]+)['"]\s*,\s*(\w+)(?:\s*,\s*(?:\{[^}]*\bgear\s*:\s*(\w+)[^}]*\}|(\w+)))?\s*\)/g)) {
       const bName = bm[1];
@@ -744,6 +969,7 @@ async function main() {
         const pTalName = talentNameByString.get(pTal) || ob.talentName;
         totalPresets++;
         totalGearItems += Object.keys(clonedSlots).length;
+        const matchedEp = ob.epName || buildNameToEp.get(ob.name) || gearVarToEp.get(ob.gearVar) || matchEpPresetName(ob.name, epParsed.list);
         presetsList.push({
           id: toSlug(`${sid}_${ob.name}`),
           name: ob.name,
@@ -751,6 +977,7 @@ async function main() {
           talents: pTal,
           talentName: pTalName,
           talentSplit: computeTalentSplit(pTal),
+          epPresetName: matchedEp,
           note: '',
           origin: 'wowsims',
           slots: clonedSlots,
@@ -767,6 +994,7 @@ async function main() {
       const tName = talentNameByString.get(pickedTalent) || talentsList[0]?.name || '';
       totalPresets++;
       totalGearItems += Object.keys(gs.slots).length;
+      const matchedEp = (gs.gVar && gearVarToEp.get(gs.gVar)) || buildNameToEp.get(gs.label) || matchEpPresetName(gs.label, epParsed.list);
       presetsList.push({
         id: toSlug(`${sid}_${gs.label}`),
         name: gs.label,
@@ -774,6 +1002,7 @@ async function main() {
         talents: pickedTalent,
         talentName: tName,
         talentSplit: computeTalentSplit(pickedTalent),
+        epPresetName: matchedEp,
         note: '',
         origin: 'wowsims',
         slots: gs.slots,
@@ -798,6 +1027,7 @@ async function main() {
           talents: pt.talents,
           talentName: pt.name,
           talentSplit: pt.split,
+          epPresetName: matchEpPresetName(pName, epParsed.list),
           note: '',
           origin: 'wowsims',
           slots: clonedSlots,
@@ -821,6 +1051,7 @@ async function main() {
           talents: defTal,
           talentName: tName,
           talentSplit: computeTalentSplit(defTal),
+          epPresetName: matchEpPresetName('Default', epParsed.list),
           note: 'From defaults.siml',
           origin: 'wowsims',
           slots,
@@ -835,6 +1066,7 @@ async function main() {
       wowsimsUrl: `https://www.wowsims.com/forever/${sid}/`,
       note: '',
       talents: talentsList,
+      epWeights: epParsed.list,
       defaultConsumables: defaultConsumes,
       presets: presetsList,
     });
@@ -1268,11 +1500,46 @@ async function main() {
     classes: talentsByClass,
   };
 
+  for (const sp of specsOut) {
+    for (const pr of sp.presets) {
+      if (!pr.epPresetName) pr.epPresetName = matchEpPresetName(pr.name, sp.epWeights);
+    }
+  }
+
+  const slimItems = {};
+  for (const it of db.items || []) {
+    const sc0 = it.scalingOptions?.['0'];
+    const st = sc0?.stats && Object.keys(sc0.stats).length ? sc0.stats : null;
+    let dpsVal = 0;
+    if (sc0?.unroundedDps > 0) dpsVal = Math.round(Number(sc0.unroundedDps) * 100) / 100;
+    else if (sc0?.weaponDamageMax > 0 && it.weaponSpeed > 0) {
+      dpsVal = Math.round((((Number(sc0.weaponDamageMin || 0) + Number(sc0.weaponDamageMax)) / 2) / Number(it.weaponSpeed)) * 100) / 100;
+    }
+    const hasEff = Boolean(it.itemEffects?.length);
+    if (st || dpsVal > 0 || hasEff) {
+      const obj = {};
+      if (st) obj.s = st;
+      if (dpsVal > 0) obj.d = dpsVal;
+      if (hasEff) obj.e = 1;
+      if (it.handType > 0) obj.h = Number(it.handType);
+      if (it.rangedWeaponType > 0) obj.r = Number(it.rangedWeaponType);
+      slimItems[String(it.id)] = obj;
+    }
+  }
+  const slimEnchants = {};
+  for (const enc of db.enchants || []) {
+    if (enc.stats && Object.keys(enc.stats).length) {
+      slimEnchants[String(enc.effectId)] = enc.stats;
+    }
+  }
+  const itemStatsDoc = { generatedAt: nowIso, items: slimItems, enchants: slimEnchants };
+
   await fs.writeFile(path.join(dataDir, 'bis-data.json'), JSON.stringify(bisData));
   await fs.writeFile(path.join(dataDir, 'talents-data.json'), JSON.stringify(talentsData));
+  await fs.writeFile(path.join(dataDir, 'item-stats.json'), JSON.stringify(itemStatsDoc));
   await fs.writeFile(logPath, JSON.stringify({ updatedAt: nowIso, entries: existingEntries.slice(0, 50), recentCommits }));
   await fs.writeFile(snapPath, JSON.stringify(newSnap));
-  console.log(`Sync complete! Specs: ${specsOut.length}, Presets: ${totalPresets}, Items: ${totalGearItems}, Unresolved: ${unresolvedItems.size}/${unresolvedEnchants.size}`);
+  console.log(`Sync complete! Specs: ${specsOut.length}, Presets: ${totalPresets}, Items: ${totalGearItems}, ItemStats: ${Object.keys(slimItems).length}/${Object.keys(slimEnchants).length}`);
 }
 
 main().catch((err) => { console.error(err); process.exit(1); });

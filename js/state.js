@@ -1,4 +1,4 @@
-import { SLOT_ORDER } from './constants.js?v=forever10';
+import { SLOT_ORDER } from './constants.js?v=forever11';
 
 const STORAGE_OWNED = 'wowforever_bis_owned_v1';
 const STORAGE_DENSITY = 'wowforever_bis_density_v1';
@@ -8,16 +8,21 @@ const STORAGE_LAST_SPEC = 'wowforever_bis_last_spec_v1';
 const STORAGE_LAST_CHAR = 'wowforever_bis_last_char_v1';
 const STORAGE_SIDEBAR_COLLAPSED = 'wowforever_bis_sidebar_collapsed_v1';
 const STORAGE_GH_CONFIG = 'wowforever_bis_gh_officer_v1';
+const STORAGE_CUSTOM_EP = 'wowforever_bis_custom_ep_v1';
 
 export const state = {
   rawData: null,
   data: null,
   talentsData: null,
+  itemStats: null,
   changelog: null,
   rawRoster: null,
   roster: null,
   view: 'bis',
   bisSubView: 'gear', // 'gear' | 'talents'
+  weightsPanelOpen: false,
+  customEpWeights: {},
+  selectedEpPresetBySpec: {},
   talentDraftSpecId: '',
   talentDraftBaseString: '',
   talentDraftString: '',
@@ -66,6 +71,7 @@ export function loadPersistedState() {
   try { state.ghConfig = { repo: '', branch: 'main', token: '', ...(JSON.parse(localStorage.getItem(STORAGE_GH_CONFIG) || '{}') || {}) }; } catch {}
   try { state.compact = localStorage.getItem(STORAGE_DENSITY) === '1'; } catch {}
   try { state.sidebarCollapsed = localStorage.getItem(STORAGE_SIDEBAR_COLLAPSED) === '1'; } catch {}
+  try { state.customEpWeights = JSON.parse(localStorage.getItem(STORAGE_CUSTOM_EP) || '{}') || {}; } catch { state.customEpWeights = {}; }
   try {
     const savedSpec = localStorage.getItem(STORAGE_LAST_SPEC);
     if (savedSpec) state.selectedSpecId = savedSpec;

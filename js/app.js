@@ -11,9 +11,10 @@ import {
   sourceTagClass,
   wowheadItemDataAttr,
   wowheadUrl,
-} from './constants.js?v=forever10';
-import { downloadAddonDumpJson, downloadAddonDumpLua } from './exportDump.js?v=forever10';
-import { exportWorkbook } from './exportXlsx.js?v=forever10';
+} from './constants.js?v=forever11';
+import { downloadAddonDumpJson, downloadAddonDumpLua } from './exportDump.js?v=forever11';
+import { exportWorkbook } from './exportXlsx.js?v=forever11';
+import { compareItems, formatDeltaBadge, formatOutputNumber, getActiveEpWeights, scoreEnchant, scoreItem } from './statWeights.js?v=forever11';
 import {
   applyShareHashIfPresent,
   loadPersistedState,
@@ -25,13 +26,13 @@ import {
   saveSidebarCollapsed,
   state,
   subscribe,
-} from './state.js?v=forever10';
-import { renderBisGrid } from './views/bisGrid.js?v=forever10';
-import { renderBossLoot } from './views/bossLoot.js?v=forever10';
-import { renderChangelog } from './views/changelog.js?v=forever10';
-import { renderConsumables } from './views/consumables.js?v=forever10';
-import { renderGuildRoster } from './views/guildRoster.js?v=forever10';
-import { renderOverrideStudio } from './views/overrideStudio.js?v=forever10';
+} from './state.js?v=forever11';
+import { renderBisGrid } from './views/bisGrid.js?v=forever11';
+import { renderBossLoot } from './views/bossLoot.js?v=forever11';
+import { renderChangelog } from './views/changelog.js?v=forever11';
+import { renderConsumables } from './views/consumables.js?v=forever11';
+import { renderGuildRoster } from './views/guildRoster.js?v=forever11';
+import { renderOverrideStudio } from './views/overrideStudio.js?v=forever11';
 
 const appEl = document.getElementById('app');
 const viewRoot = document.getElementById('viewRoot');
@@ -84,6 +85,15 @@ function openItemDrawer(specId, presetId, slot, altIdx = null) {
     }
   }
 
+  const overlayRaider = state.selectedCharacterName && state.roster?.raiders?.length
+    ? state.roster.raiders.find((r) => r.name.toLowerCase() === state.selectedCharacterName.toLowerCase()) || null
+    : null;
+  const activeWeights = getActiveEpWeights(spec, preset);
+  const itemScore = activeWeights ? scoreItem(it.id, slot, activeWeights) : null;
+  const encScore = (!isAlt && sl.enchant?.effectId && activeWeights) ? scoreEnchant(sl.enchant.effectId, activeWeights) : null;
+  const eqItem = overlayRaider?.gear?.[slot] || null;
+  const vsEqCmp = (overlayRaider && activeWeights) ? compareItems(it.id, eqItem?.id || 0, slot, activeWeights) : null;
+
   drawerTitleGroup.innerHTML = `
     <img class="item-icon" style="width:36px;height:36px;" src="${iconUrl(it.icon)}" alt="" onerror="this.src='https://wow.zamimg.com/images/wow/icons/medium/inv_misc_questionmark.jpg'" />
     <div>
@@ -98,12 +108,43 @@ function openItemDrawer(specId, presetId, slot, altIdx = null) {
       <div>${escapeHtml(it.statsSummary || 'See tooltip / Wowhead')}</div>
       <div class="kv-key">Source</div>
       <div><span class="tag ${sourceTagClass(it.sourceType)}">${escapeHtml(it.sourceType)}</span> ${escapeHtml(it.sourceText || 'Unknown')}</div>
-      ${!isAlt ? `<div class="kv-key">Enchant</div><div style="color:#4ade80;">${escapeHtml(sl.enchant?.name || 'None')}</div>` : ''}
+      ${!isAlt ? `<div class="kv-key">Enchant</div><div style="color:#4ade80;">${escapeHtml(sl.enchant?.name || 'None')}${encScore?.known && encScore.output > 0 ? ` <span class="dps-badge dps-up">+${formatOutputNumber(encScore.output, encScore.unit)} ${escapeHtml(encScore.unit)}</span>` : ''}</div>` : ''}
       ${!isAlt && sl.lootPrio ? `<div class="kv-key">Loot Prio</div><div><span class="tag tag-upgrade">${escapeHtml(sl.lootPrio)}</span></div>` : ''}
       ${!isAlt && sl.note ? `<div class="kv-key">Guild Note</div><div>${escapeHtml(sl.note)}</div>` : ''}
       <div class="kv-key">Origin</div>
       <div><span class="tag ${it.origin === 'custom' ? 'tag-custom' : it.origin === 'wowhead' ? 'tag-wowhead' : 'tag-wowsims'}">${isAlt ? escapeHtml(it.badge || 'Pre-Raid Alt') : (it.origin === 'custom' ? 'Guild Override' : it.origin === 'wowhead' ? 'Wowhead Forever' : 'WoWSims Preset')}</span></div>
     </div>
+
+    ${itemScore?.known ? `
+      <div class="ep-breakdown-card">
+        <div class="ep-breakdown-head">
+          <div>
+            <strong>Stat Weights Score (${escapeHtml(activeWeights.name)})</strong>
+            ${vsEqCmp?.comparable ? `<span style="margin-left:8px;">vs ${escapeHtml(overlayRaider.name)}: ${formatDeltaBadge(vsEqCmp.deltaOutput, vsEqCmp.unit, vsEqCmp.hasEffect, { showZero: true, deltaEp: vsEqCmp.deltaEp })}</span>` : ''}
+          </div>
+          <div class="mono" style="font-size:12px;">
+            <strong style="color:#fcd34d;">${formatOutputNumber(itemScore.ep, 'EP')} EP</strong>
+            <span style="color:var(--text-2);">(~${formatOutputNumber(itemScore.output, itemScore.unit)} ${escapeHtml(itemScore.unit)}${itemScore.hasEffect ? '*' : ''})</span>
+          </div>
+        </div>
+        ${itemScore.breakdown.length ? `
+          <table class="ep-breakdown-table">
+            <thead><tr><th>Stat</th><th style="text-align:right;">Amount</th><th style="text-align:right;">Weight</th><th style="text-align:right;">EP</th></tr></thead>
+            <tbody>
+              ${itemScore.breakdown.map((b) => `
+                <tr>
+                  <td>${escapeHtml(b.label)}</td>
+                  <td class="mono" style="text-align:right;">${Number.isInteger(b.value) ? b.value : b.value.toFixed(2)}</td>
+                  <td class="mono" style="text-align:right;color:var(--text-2);">${b.weight.toFixed(2)}</td>
+                  <td class="mono" style="text-align:right;color:#86efac;">${b.ep.toFixed(1)}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        ` : `<div style="font-size:11.5px;color:var(--text-2);">No weighted base stats for this spec.</div>`}
+        ${itemScore.hasEffect ? `<div style="font-size:11px;color:#fcd34d;margin-top:6px;">* Includes proc / on-use effect — static EP weights do not sim procs.</div>` : ''}
+      </div>
+    ` : ''}
 
     ${!isAlt && sl.alts?.length ? `
       <div>
@@ -360,15 +401,17 @@ async function init() {
   applySidebarState();
 
   try {
-    const [bisRes, talentsRes, logRes, rosterRes] = await Promise.all([
+    const [bisRes, talentsRes, itemStatsRes, logRes, rosterRes] = await Promise.all([
       fetch('data/bis-data.json', { cache: 'no-store' }),
       fetch('data/talents-data.json', { cache: 'no-store' }).catch(() => null),
+      fetch('data/item-stats.json', { cache: 'no-store' }).catch(() => null),
       fetch('data/changelog.json', { cache: 'no-store' }),
       fetch('data/guild-roster.json', { cache: 'no-store' }).catch(() => null),
     ]);
     if (!bisRes.ok) throw new Error(`Failed to load data/bis-data.json (${bisRes.status})`);
     state.rawData = await bisRes.json();
     state.talentsData = talentsRes && talentsRes.ok ? await talentsRes.json() : null;
+    state.itemStats = itemStatsRes && itemStatsRes.ok ? await itemStatsRes.json() : null;
     state.changelog = logRes.ok ? await logRes.json() : { entries: [], recentCommits: [] };
     state.rawRoster = rosterRes && rosterRes.ok ? await rosterRes.json() : null;
     rebuildMergedData();

@@ -12,7 +12,7 @@ import {
   wowheadSpellDataAttr,
   wowheadSpellUrl,
   wowheadUrl,
-} from '../constants.js?v=forever10';
+} from '../constants.js?v=forever11';
 import {
   encodeShareHash,
   evaluateRaiderAgainstPreset,
@@ -22,8 +22,20 @@ import {
   saveSelectedChar,
   state,
   toggleOwnedSlot,
-} from '../state.js?v=forever10';
-import { renderTalentViewer } from './talentViewer.js?v=forever10';
+} from '../state.js?v=forever11';
+import {
+  STAT_LABELS,
+  compareItems,
+  evaluateSetUpgrades,
+  formatDeltaBadge,
+  formatOutputNumber,
+  getActiveEpWeights,
+  getSpecEpPresets,
+  resetCustomEpWeights,
+  scoreEnchant,
+  setCustomEpWeight,
+} from '../statWeights.js?v=forever11';
+import { renderTalentViewer } from './talentViewer.js?v=forever11';
 
 function getRecentChangedMap() {
   const map = new Map();
@@ -53,24 +65,82 @@ function renderItemCell(item, specId, presetId, slot, enchantEffectId = 0) {
   `;
 }
 
-function renderAltsCell(alts, specId, presetId, slot) {
+function renderAltsCell(alts, specId, presetId, slot, targetItem = null, activeWeights = null) {
   if (!alts || !alts.length) return `<span style="color:var(--text-2)">—</span>`;
   return `
     <div class="alts-stack">
       ${alts.slice(0, 2).map((alt, i) => {
         const whAttr = wowheadItemDataAttr(alt);
         const whHref = wowheadUrl(alt.id, alt.name);
+        const cmp = (targetItem && activeWeights && alt.id)
+          ? compareItems(alt.id, targetItem.id, slot, activeWeights)
+          : null;
+        const deltaHtml = cmp?.comparable
+          ? ` ${formatDeltaBadge(cmp.deltaOutput, cmp.unit, cmp.hasEffect, { showZero: false, deltaEp: cmp.deltaEp })}`
+          : '';
         return `
           <div class="alt-row" data-inspect-slot="${escapeHtml(slot)}" data-inspect-spec="${escapeHtml(specId)}" data-inspect-preset="${escapeHtml(presetId)}" data-inspect-alt="${i}">
             <span class="alt-num">#${i + 1}</span>
             <img class="item-icon item-icon-sm" src="${iconUrl(alt.icon)}" alt="" loading="lazy" onerror="this.src='https://wow.zamimg.com/images/wow/icons/medium/inv_misc_questionmark.jpg'" />
             <div style="min-width:0;flex:1;">
               <a class="item-name ${qualityClass(alt.quality)}" style="display:block;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:190px;" href="${escapeHtml(whHref)}" target="_blank" rel="noopener" ${whAttr ? `data-wowhead="${escapeHtml(whAttr)}"` : ''} data-whtticon="false" data-drawer-link="1">${escapeHtml(alt.name)}</a>
-              <div class="alt-meta">${escapeHtml(alt.sourceText || 'Pre-Raid')}${alt.ilvl ? ` · ${alt.ilvl}` : ''}</div>
+              <div class="alt-meta">${escapeHtml(alt.sourceText || 'Pre-Raid')}${alt.ilvl ? ` · ${alt.ilvl}` : ''}${deltaHtml}</div>
             </div>
           </div>
         `;
       }).join('')}
+    </div>
+  `;
+}
+
+function renderWeightsPanel(activeSpec, activeWeights) {
+  if (!activeWeights) return '';
+  const epPresets = getSpecEpPresets(activeSpec);
+  const statEntries = Object.entries(activeWeights.stats || {})
+    .sort((a, b) => Math.abs(Number(b[1])) - Math.abs(Number(a[1])));
+  const pseudoEntries = Object.entries(activeWeights.pseudo || {})
+    .filter(([, v]) => Number(v) !== 0 || activeWeights.basePseudo?.[0] !== undefined);
+  const hasHitStat = '17' in (activeWeights.stats || {});
+  const isHitZero = hasHitStat && Number(activeWeights.stats['17']) === 0;
+
+  return `
+    <div class="weights-panel">
+      <div class="weights-panel-head">
+        <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;">
+          <strong>Stat Weights (${escapeHtml(activeSpec.specName)})</strong>
+          <span class="tag ${activeWeights.source === 'calibrated' ? 'tag-custom' : 'tag-wowsims'}">${activeWeights.source === 'calibrated' ? 'Calibrated Default' : 'WoWSims Forever EP'}</span>
+          ${epPresets.length > 1 ? `
+            <select id="epPresetSelect" style="background:var(--bg-0);border:1px solid var(--border);color:var(--text-0);border-radius:6px;padding:3px 8px;font-size:12px;">
+              ${epPresets.map((ep) => `<option value="${escapeHtml(ep.name)}" ${ep.name === activeWeights.name ? 'selected' : ''}>${escapeHtml(ep.name)}</option>`).join('')}
+            </select>
+          ` : `<span style="color:var(--text-2);font-size:12px;">${escapeHtml(activeWeights.name)}</span>`}
+          <span class="weight-field" style="padding:2px 8px;" title="Multiplier converting normalized EP to estimated ${escapeHtml(activeWeights.unit)}">
+            <label for="epDpsPerEpInput">~${escapeHtml(activeWeights.unit)}/EP</label>
+            <input id="epDpsPerEpInput" class="weight-input" type="number" step="0.05" min="0.01" data-ep-kind="dpsPerEp" data-ep-key="dpsPerEp" value="${Number(activeWeights.dpsPerEp).toFixed(2)}" />
+          </span>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          ${hasHitStat ? `<button class="btn btn-sm ${isHitZero ? 'btn-active' : ''}" id="zeroHitEpBtn" type="button" title="Set Hit weight to 0 when Hit-capped">${isHitZero ? 'Restore Hit Weight' : 'Hit Capped (0 Hit)'}</button>` : ''}
+          <button class="btn btn-sm" id="resetEpWeightsBtn" type="button" ${activeWeights.isCustom ? '' : 'disabled'}>Reset Defaults</button>
+        </div>
+      </div>
+      <div class="weights-grid">
+        ${statEntries.map(([sid, val]) => `
+          <div class="weight-field">
+            <label for="ep_s_${escapeHtml(sid)}" title="${escapeHtml(STAT_LABELS[sid] || `Stat ${sid}`)}">${escapeHtml(STAT_LABELS[sid] || `Stat #${sid}`)}</label>
+            <input id="ep_s_${escapeHtml(sid)}" class="weight-input" type="number" step="0.05" data-ep-kind="stat" data-ep-key="${escapeHtml(sid)}" value="${Number(val)}" />
+          </div>
+        `).join('')}
+        ${pseudoEntries.map(([pk, val]) => `
+          <div class="weight-field">
+            <label for="ep_p_${escapeHtml(pk)}" title="${escapeHtml(STAT_LABELS[pk] || pk)}">${escapeHtml(STAT_LABELS[pk] || pk)}</label>
+            <input id="ep_p_${escapeHtml(pk)}" class="weight-input" type="number" step="0.1" data-ep-kind="pseudo" data-ep-key="${escapeHtml(pk)}" value="${Number(val)}" />
+          </div>
+        `).join('')}
+      </div>
+      <div style="font-size:11px;color:var(--text-2);margin-top:8px;">
+        Values update live in your browser across BiS Sheet, Alts, Raider Detail &amp; Boss Loot. <strong>*</strong> marks items with procs or on-use effects not captured by static stats.
+      </div>
     </div>
   `;
 }
@@ -175,6 +245,9 @@ export function renderBisGrid(root, ctx) {
     ? state.roster.raiders.find((r) => r.name.toLowerCase() === state.selectedCharacterName.toLowerCase()) || null
     : null;
   const overlayEval = overlayRaider ? evaluateRaiderAgainstPreset(overlayRaider, activePreset) : null;
+  const activeWeights = getActiveEpWeights(activeSpec, activePreset);
+  const setEval = (overlayRaider && activeWeights) ? evaluateSetUpgrades(activePreset, overlayRaider, activeWeights, 'raider') : null;
+  const cmpEval = (state.compareMode && comparePreset && activeWeights) ? evaluateSetUpgrades(activePreset, comparePreset, activeWeights, 'preset') : null;
 
   const owned = getPresetOwned(activeSpec.id, activePreset.id);
   const totalEquippedSlots = SLOT_ORDER.filter((sl) => activePreset.slots?.[sl]?.item).length;
@@ -258,6 +331,12 @@ export function renderBisGrid(root, ctx) {
           <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
           <span class="progress-text">${ownedItemsCount}/${totalEquippedSlots} ${overlayRaider ? 'BiS' : 'Gear'} · ${ownedEncCount}/${totalEncCount} Enc</span>
         </div>
+        ${setEval ? `
+          <div class="total-upgrade-pill" title="Estimated remaining ${escapeHtml(setEval.unit)} gain to Full BiS (${formatOutputNumber(setEval.totalDeltaEp, 'EP')} EP across ${setEval.missingCount} slots)">
+            <strong class="mono" style="color:#4ade80;">+${formatOutputNumber(setEval.totalDeltaOutput, setEval.unit)} ${escapeHtml(setEval.unit)}${setEval.anyEffects ? '*' : ''}</strong>
+            <span style="color:var(--text-2);font-size:11px;">to BiS</span>
+          </div>
+        ` : ''}
         ${(activePreset.guideUrl || activeSpec.wowheadGuideUrl) ? `<a class="btn btn-sm" href="${escapeHtml(activePreset.guideUrl || activeSpec.wowheadGuideUrl)}" target="_blank" rel="noopener">Wowhead Guide &#8599;</a>` : ''}
         <a class="btn btn-sm" href="${escapeHtml(activeSpec.wowsimsUrl)}" target="_blank" rel="noopener">Open in WoWSims &#8599;</a>
         <button class="btn btn-sm" id="shareProgressBtn" type="button">Share Progress</button>
@@ -274,6 +353,11 @@ export function renderBisGrid(root, ctx) {
         ${!isTalentsMode ? presetPills : ''}
       </div>
       <div class="pill-group">
+        ${!isTalentsMode && activeWeights ? `
+          <button class="btn btn-sm ${state.weightsPanelOpen ? 'btn-active' : ''}" id="toggleWeightsBtn" type="button" title="Inspect or live-edit WoWSims Stat Weights">
+            &#9878; Stat Weights${activeWeights.isCustom ? ' *' : ''}
+          </button>
+        ` : ''}
         ${!isTalentsMode && activeSpec.presets.length > 1 ? `
           <button class="btn btn-sm ${state.compareMode ? 'btn-active' : ''}" id="toggleCompareBtn" type="button">
             &#8644; Compare Presets
@@ -282,11 +366,14 @@ export function renderBisGrid(root, ctx) {
             <select id="comparePresetSelect" style="background:var(--bg-1);border:1px solid var(--border);color:var(--text-0);border-radius:6px;padding:4px 8px;font-size:12px;">
               ${activeSpec.presets.map((p) => `<option value="${escapeHtml(p.id)}" ${p.id === comparePreset.id ? 'selected' : ''}>vs ${escapeHtml(p.name)} (${escapeHtml(p.phase)})</option>`).join('')}
             </select>
+            ${cmpEval ? formatDeltaBadge(cmpEval.totalDeltaOutput, cmpEval.unit, cmpEval.anyEffects, { showZero: true, deltaEp: cmpEval.totalDeltaEp, prefix: 'Set ' }) : ''}
           ` : ''}
         ` : ''}
         ${!isTalentsMode ? '<button class="btn btn-sm" id="toggleAllSpecsBtn" type="button">All Specs Grid</button><button class="btn btn-sm" id="resetSortBtn" type="button">Reset Sort</button>' : ''}
       </div>
     </div>
+
+    ${!isTalentsMode && state.weightsPanelOpen ? renderWeightsPanel(activeSpec, activeWeights) : ''}
 
     ${isTalentsMode ? '<div id="talentViewerMount"></div>' : `
     <div class="sheet-wrap sheet-wrap-tall">
@@ -331,12 +418,16 @@ export function renderBisGrid(root, ctx) {
                           <a class="item-name ${qualityClass(eqSlot.quality)}" href="${escapeHtml(wowheadUrl(eqSlot.id, eqSlot.name))}" target="_blank" rel="noopener" ${wowheadItemDataAttr(eqSlot, eqSlot.enchantId) ? `data-wowhead="${escapeHtml(wowheadItemDataAttr(eqSlot, eqSlot.enchantId))}"` : ''} data-whtticon="false">${escapeHtml(eqSlot.name)}</a>
                           <div class="item-sub">
                             ${eqStatus === 'bis' ? '<span style="color:#4ade80;font-weight:700;">BiS ✓</span>' : eqStatus === 'alt' ? '<span style="color:#7dd3fc;font-weight:600;">Alt</span>' : '<span style="color:#fcd34d;">Upgrade</span>'}
+                            ${(() => {
+                              const sCmp = setEval?.perSlot?.[slot];
+                              return (eqStatus !== 'bis' && sCmp?.comparable) ? ` ${formatDeltaBadge(sCmp.deltaOutput, sCmp.unit, sCmp.hasEffect, { showZero: true, deltaEp: sCmp.deltaEp })}` : '';
+                            })()}
                             ${eqSlot.ilvl ? ` · ilvl ${eqSlot.ilvl}` : ''}
                             ${eqSlot.enchantName ? ` · <span style="color:#4ade80">${escapeHtml(eqSlot.enchantName)}</span>` : ''}
                           </div>
                         </div>
                       </div>
-                    ` : '<span style="color:var(--text-2)">— Empty —</span>'}
+                    ` : `<span style="color:var(--text-2)">— Empty —</span> ${setEval?.perSlot?.[slot]?.comparable ? formatDeltaBadge(setEval.perSlot[slot].deltaOutput, setEval.perSlot[slot].unit, setEval.perSlot[slot].hasEffect, { deltaEp: setEval.perSlot[slot].deltaEp }) : ''}`}
                   </td>
                 ` : ''}
                 ${state.compareMode ? `
@@ -344,17 +435,27 @@ export function renderBisGrid(root, ctx) {
                     ${cmp?.item ? `
                       <div style="display:flex;align-items:center;gap:6px;">
                         ${renderItemCell(cmp.item, activeSpec.id, comparePreset.id, slot, cmp?.enchant?.effectId || 0)}
-                        ${isDifferentCompare ? '<span class="tag tag-upgrade">Diff</span>' : '<span class="tag tag-same">Same</span>'}
+                        ${(() => {
+                          const cSlot = cmpEval?.perSlot?.[slot];
+                          if (cSlot?.comparable && Math.abs(cSlot.deltaOutput) > 0.05) {
+                            return formatDeltaBadge(cSlot.deltaOutput, cSlot.unit, cSlot.hasEffect, { deltaEp: cSlot.deltaEp });
+                          }
+                          return isDifferentCompare ? '<span class="tag tag-upgrade">Diff</span>' : '<span class="tag tag-same">Same</span>';
+                        })()}
                       </div>
                     ` : '<span style="color:var(--text-2)">— Empty —</span>'}
                   </td>
-                ` : `<td>${renderAltsCell(sl?.alts, activeSpec.id, activePreset.id, slot)}</td>`}
+                ` : `<td>${renderAltsCell(sl?.alts, activeSpec.id, activePreset.id, slot, sl?.item || null, activeWeights)}</td>`}
                 <td>
                   ${sl?.enchant ? `
                     <a class="enchant-pill" href="${escapeHtml(wowheadSpellUrl(sl.enchant.spellId, sl.enchant.name))}" target="_blank" rel="noopener" ${wowheadSpellDataAttr(sl.enchant.spellId) ? `data-wowhead="${escapeHtml(wowheadSpellDataAttr(sl.enchant.spellId))}"` : ''} data-whtticon="false">
                       <img class="item-icon item-icon-sm" src="${iconUrl(sl.enchant.icon)}" alt="" loading="lazy" onerror="this.style.display='none'" />
                       <span>${escapeHtml(sl.enchant.name)}</span>
                     </a>
+                    ${(() => {
+                      const eSc = activeWeights ? scoreEnchant(sl.enchant.effectId, activeWeights) : null;
+                      return (eSc?.known && eSc.output > 0.05) ? `<div style="margin-top:3px;">${formatDeltaBadge(eSc.output, eSc.unit, false, { deltaEp: eSc.ep })}</div>` : '';
+                    })()}
                   ` : '<span style="color:var(--text-2)">—</span>'}
                 </td>
                 <td>
@@ -464,6 +565,38 @@ function bindBisEvents(root, ctx, activeSpec, activePreset) {
   root.querySelector('#resetSortBtn')?.addEventListener('click', () => { state.sortField = 'default'; state.sortDir = 'asc'; notify(); });
   root.querySelector('#toggleCompareBtn')?.addEventListener('click', () => { state.compareMode = !state.compareMode; notify(); });
   root.querySelector('#comparePresetSelect')?.addEventListener('change', (e) => { state.comparePresetId = e.target.value; notify(); });
+
+  root.querySelector('#toggleWeightsBtn')?.addEventListener('click', () => {
+    state.weightsPanelOpen = !state.weightsPanelOpen;
+    notify();
+  });
+  root.querySelector('#epPresetSelect')?.addEventListener('change', (e) => {
+    state.selectedEpPresetBySpec[activeSpec.id] = e.target.value;
+    notify();
+  });
+  root.querySelector('#zeroHitEpBtn')?.addEventListener('click', () => {
+    const w = getActiveEpWeights(activeSpec, activePreset);
+    if (!w) return;
+    const isZero = Number(w.stats?.['17']) === 0;
+    const nextVal = isZero ? Number(w.baseStats?.['17'] ?? 1.5) : 0;
+    setCustomEpWeight(activeSpec.id, w.name, 'stat', '17', nextVal);
+    notify();
+  });
+  root.querySelector('#resetEpWeightsBtn')?.addEventListener('click', () => {
+    const w = getActiveEpWeights(activeSpec, activePreset);
+    if (!w) return;
+    resetCustomEpWeights(activeSpec.id, w.name);
+    ctx.toast(`Reset ${w.name} stat weights to WoWSims defaults.`);
+    notify();
+  });
+  root.querySelectorAll('.weight-input').forEach((inp) => {
+    inp.addEventListener('change', () => {
+      const w = getActiveEpWeights(activeSpec, activePreset);
+      if (!w) return;
+      setCustomEpWeight(activeSpec.id, w.name, inp.dataset.epKind, inp.dataset.epKey, inp.value);
+      notify();
+    });
+  });
 
   root.querySelector('#copyTalentsBtn')?.addEventListener('click', (e) => {
     navigator.clipboard?.writeText(e.currentTarget.dataset.talents || '');

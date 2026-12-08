@@ -102,6 +102,72 @@ $SpecEligibility = @{
     'warrior/protection'  = @{ classId = 1;  armor = @(4);     weapons = @(1,2,4,7,9);     ranged = @(1,2,3,4); weights = @{ '2'=2.4; '0'=1.3; '1'=1.2; '22'=2.6; '25'=2.5; '26'=2.5; '23'=2.2; '24'=1.4; '27'=0.12; '28'=0.35; '17'=5.0; '21'=5.5; '14'=0.5; 'dps'=5.0 } }
 }
 
+$StatNameToId = @{
+    'StatStrength'          = '0';  'StatAgility'           = '1';  'StatStamina'           = '2'
+    'StatIntellect'         = '3';  'StatHealingPower'      = '4';  'StatSpellDamage'       = '5'
+    'StatArcaneDamage'      = '6';  'StatFireDamage'        = '7';  'StatFrostDamage'       = '8'
+    'StatHolyDamage'        = '9';  'StatNatureDamage'      = '10'; 'StatShadowDamage'      = '11'
+    'StatSpellPiercing'     = '12'; 'StatSpirit'            = '13'; 'StatAttackPower'       = '14'
+    'StatRangedAttackPower' = '15'; 'StatFeralAttackPower'  = '16'; 'StatHitRating'         = '17'
+    'StatCritRating'        = '18'; 'StatHasteRating'       = '19'; 'StatArmorPenetration'  = '20'
+    'StatExpertiseRating'   = '21'; 'StatDefenseRating'     = '22'; 'StatBlockRating'       = '23'
+    'StatBlockValue'        = '24'; 'StatDodgeRating'       = '25'; 'StatParryRating'       = '26'
+    'StatArmor'             = '27'; 'StatBonusArmor'        = '28'; 'StatHealth'            = '29'
+    'StatMana'              = '30'; 'StatMP5'               = '31'; 'StatPhysicalDamage'    = '37'
+    'StatArmorNoMods'       = '38'; 'StatHP5'               = '39'
+}
+
+$PseudoStatNameToKey = @{
+    'PseudoStatMainHandDps' = 'mhDps'
+    'PseudoStatOffHandDps'  = 'ohDps'
+    'PseudoStatRangedDps'   = 'rangedDps'
+}
+
+$SpecEpMeta = @{
+    'druid/balance'       = @{ unit = 'DPS'; dpsPerEp = 0.90 }
+    'druid/feralbear'     = @{ unit = 'EP';  dpsPerEp = 1.00 }
+    'druid/feralcat'      = @{ unit = 'DPS'; dpsPerEp = 1.00 }
+    'druid/restoration'   = @{ unit = 'HPS'; dpsPerEp = 0.45 }
+    'hunter/dps'          = @{ unit = 'DPS'; dpsPerEp = 1.25 }
+    'mage/dps'            = @{ unit = 'DPS'; dpsPerEp = 0.90 }
+    'paladin/holy'        = @{ unit = 'HPS'; dpsPerEp = 0.45 }
+    'paladin/protection'  = @{ unit = 'EP';  dpsPerEp = 1.00 }
+    'paladin/retribution' = @{ unit = 'DPS'; dpsPerEp = 0.28 }
+    'priest/dps'          = @{ unit = 'DPS'; dpsPerEp = 0.90 }
+    'priest/healer'       = @{ unit = 'HPS'; dpsPerEp = 0.45 }
+    'rogue/dps'           = @{ unit = 'DPS'; dpsPerEp = 0.28 }
+    'shaman/elemental'    = @{ unit = 'DPS'; dpsPerEp = 0.90 }
+    'shaman/enhancement'  = @{ unit = 'DPS'; dpsPerEp = 0.28 }
+    'shaman/restoration'  = @{ unit = 'HPS'; dpsPerEp = 0.45 }
+    'warlock/dps'         = @{ unit = 'DPS'; dpsPerEp = 0.90 }
+    'warrior/dps'         = @{ unit = 'DPS'; dpsPerEp = 0.28 }
+    'warrior/protection'  = @{ unit = 'EP';  dpsPerEp = 1.00 }
+}
+
+$FallbackEpWeights = @{
+    'mage/dps' = @(
+        @{ name = 'Fire';   stats = @{ '5'=1.0; '7'=1.0; '17'=1.35; '18'=0.90; '19'=1.05; '3'=0.30; '12'=0.50 }; pseudo = @{} }
+        @{ name = 'Frost';  stats = @{ '5'=1.0; '8'=1.0; '17'=1.35; '18'=0.80; '19'=1.10; '3'=0.30; '12'=0.50 }; pseudo = @{} }
+        @{ name = 'Arcane'; stats = @{ '5'=1.0; '6'=1.0; '17'=1.30; '18'=0.85; '19'=1.15; '3'=0.45; '31'=0.25 }; pseudo = @{} }
+    )
+    'warlock/dps' = @(
+        @{ name = 'Shadow / Affliction'; stats = @{ '5'=1.0; '11'=0.95; '17'=1.35; '18'=0.85; '19'=1.05; '3'=0.25; '12'=0.50 }; pseudo = @{} }
+        @{ name = 'Destruction (Fire)';  stats = @{ '5'=1.0; '7'=0.95;  '17'=1.35; '18'=0.95; '19'=1.00; '3'=0.25; '12'=0.50 }; pseudo = @{} }
+    )
+    'paladin/protection' = @(
+        @{ name = 'Balanced Tank'; stats = @{ '2'=1.15; '22'=0.65; '25'=0.60; '26'=0.60; '23'=0.55; '24'=0.45; '27'=0.15; '28'=0.15; '5'=0.85; '9'=0.70; '0'=0.45; '17'=0.50; '21'=0.60 }; pseudo = @{ 'mhDps'=2.20 } }
+    )
+    'shaman/restoration' = @(
+        @{ name = 'Raid Healing'; stats = @{ '4'=1.0; '31'=1.60; '3'=0.55; '18'=0.65; '19'=0.65; '13'=0.25 }; pseudo = @{} }
+    )
+    'druid/restoration' = @(
+        @{ name = 'Raid Healing'; stats = @{ '4'=1.0; '31'=1.40; '13'=0.80; '3'=0.45; '19'=0.55; '18'=0.45 }; pseudo = @{} }
+    )
+    'paladin/holy' = @(
+        @{ name = 'Raid Healing'; stats = @{ '4'=1.0; '18'=0.85; '3'=0.75; '31'=1.40; '19'=0.55; '13'=0.15 }; pseudo = @{} }
+    )
+}
+
 function Parse-FastJson([string]$Text) {
     return $Script:JsonSer.DeserializeObject($Text)
 }
@@ -761,6 +827,192 @@ function Classify-Phase([string]$Label, $Slots) {
     return 'Pre-Raid'
 }
 
+function Extract-BalancedSpan([string]$Text, [int]$OpenIdx, [char]$OpenCh, [char]$CloseCh) {
+    if ($OpenIdx -lt 0 -or $OpenIdx -ge $Text.Length -or $Text[$OpenIdx] -ne $OpenCh) { return $null }
+    $depth = 0
+    for ($i = $OpenIdx; $i -lt $Text.Length; $i++) {
+        $ch = $Text[$i]
+        if ($ch -eq $OpenCh) { $depth++ }
+        elseif ($ch -eq $CloseCh) {
+            $depth--
+            if ($depth -eq 0) {
+                return @{ body = $Text.Substring($OpenIdx + 1, $i - $OpenIdx - 1); endIdx = $i }
+            }
+        }
+    }
+    return $null
+}
+
+function Parse-StatsFromMapBlock([string]$ExprText) {
+    $statsMap = [ordered]@{}
+    $pseudoMap = [ordered]@{}
+    $fm = [regex]::Match($ExprText, 'Stats\.fromMap\s*\(')
+    if (-not $fm.Success) { return @{ stats = $statsMap; pseudo = $pseudoMap } }
+    $outer = Extract-BalancedSpan $ExprText ($fm.Index + $fm.Length - 1) '(' ')'
+    if (-not $outer) { return @{ stats = $statsMap; pseudo = $pseudoMap } }
+    $inner = $outer.body
+
+    $b1 = $inner.IndexOf('{')
+    if ($b1 -ge 0) {
+        $span1 = Extract-BalancedSpan $inner $b1 '{' '}'
+        if ($span1) {
+            foreach ($sm in [regex]::Matches($span1.body, '\[Stat\.(\w+)\]\s*:\s*(-?\d+(?:\.\d+)?)')) {
+                $sName = $sm.Groups[1].Value
+                $val = [Math]::Round([double]$sm.Groups[2].Value, 3)
+                if ($StatNameToId.ContainsKey($sName)) {
+                    $statsMap[$StatNameToId[$sName]] = $val
+                }
+            }
+            $b2 = $inner.IndexOf('{', $span1.endIdx + 1)
+            if ($b2 -ge 0) {
+                $span2 = Extract-BalancedSpan $inner $b2 '{' '}'
+                if ($span2) {
+                    foreach ($pm in [regex]::Matches($span2.body, '\[PseudoStat\.(\w+)\]\s*:\s*(-?\d+(?:\.\d+)?)')) {
+                        $pName = $pm.Groups[1].Value
+                        $val = [Math]::Round([double]$pm.Groups[2].Value, 3)
+                        if ($PseudoStatNameToKey.ContainsKey($pName)) {
+                            $pseudoMap[$PseudoStatNameToKey[$pName]] = $val
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return @{ stats = $statsMap; pseudo = $pseudoMap }
+}
+
+$Script:FeralEpVars = $null
+function Get-FeralEpVars {
+    if ($Script:FeralEpVars) { return $Script:FeralEpVars }
+    $vars = @{}
+    try {
+        $ftxt = Fetch-Text ($RawBase + 'ui/specs/druid/feral_ep.ts')
+        foreach ($vm in [regex]::Matches($ftxt, '(?:export\s+)?const\s+(CatEp|BearEp)\s*=')) {
+            $vName = $vm.Groups[1].Value
+            $rest = $ftxt.Substring($vm.Index + $vm.Length)
+            $vars[$vName] = Parse-StatsFromMapBlock $rest
+        }
+        if ($vars.ContainsKey('CatEp') -and $vars.ContainsKey('BearEp')) {
+            $hyStats = [ordered]@{}
+            foreach ($k in $vars['CatEp'].stats.Keys) { $hyStats[$k] = [Math]::Round($vars['CatEp'].stats[$k] * 0.5, 3) }
+            foreach ($k in $vars['BearEp'].stats.Keys) {
+                $prev = if ($hyStats.Contains($k)) { [double]$hyStats[$k] } else { 0.0 }
+                $hyStats[$k] = [Math]::Round($prev + $vars['BearEp'].stats[$k] * 0.5, 3)
+            }
+            $hyPseudo = [ordered]@{}
+            foreach ($k in $vars['CatEp'].pseudo.Keys) { $hyPseudo[$k] = [Math]::Round($vars['CatEp'].pseudo[$k] * 0.5, 3) }
+            foreach ($k in $vars['BearEp'].pseudo.Keys) {
+                $prev = if ($hyPseudo.Contains($k)) { [double]$hyPseudo[$k] } else { 0.0 }
+                $hyPseudo[$k] = [Math]::Round($prev + $vars['BearEp'].pseudo[$k] * 0.5, 3)
+            }
+            $vars['HybridEp'] = @{ stats = $hyStats; pseudo = $hyPseudo }
+        }
+    } catch {}
+    $Script:FeralEpVars = $vars
+    return $vars
+}
+
+function Parse-PresetsTsEpWeights([string]$TsText, [string]$Sid) {
+    $epList = New-Object System.Collections.ArrayList
+    $epVarToName = @{}
+    $epMeta = if ($SpecEpMeta.ContainsKey($Sid)) { $SpecEpMeta[$Sid] } else { @{ unit = 'DPS'; dpsPerEp = 0.50 } }
+
+    $varAliases = @{}
+    if ($Sid -like 'druid/feral*') {
+        $fVars = Get-FeralEpVars
+        foreach ($fk in $fVars.Keys) { $varAliases[$fk] = $fVars[$fk] }
+        foreach ($am in [regex]::Matches($TsText, '(?:export\s+)?const\s+(\w+)\s*=\s*(CatEp|BearEp|HybridEp)\s*;')) {
+            if ($fVars.ContainsKey($am.Groups[2].Value)) {
+                $varAliases[$am.Groups[1].Value] = $fVars[$am.Groups[2].Value]
+            }
+        }
+    }
+
+    $seenEpNames = New-Object System.Collections.Generic.HashSet[string]
+    foreach ($em in [regex]::Matches($TsText, '(?:(?:export\s+)?const\s+(\w+)\s*=\s*)?(?:PresetUtils\.)?makePresetEpWeights\s*\(')) {
+        $vName = $em.Groups[1].Value
+        $openIdx = $em.Index + $em.Length - 1
+        $span = Extract-BalancedSpan $TsText $openIdx '(' ')'
+        if (-not $span) { continue }
+        $body = $span.body.Trim()
+        $nm = [regex]::Match($body, "^['""]([^'""]+)['""]\s*,\s*([\s\S]+)$")
+        if (-not $nm.Success) { continue }
+        $epName = $nm.Groups[1].Value.Trim()
+        $expr = $nm.Groups[2].Value.Trim()
+
+        $parsed = $null
+        if ($expr -match 'Stats\.fromMap') {
+            $parsed = Parse-StatsFromMapBlock $expr
+        } elseif ($expr -match '^(\w+)') {
+            $refVar = $Matches[1]
+            if ($varAliases.ContainsKey($refVar)) { $parsed = $varAliases[$refVar] }
+        }
+        if (-not $parsed) { continue }
+        if ($parsed.stats.Count -eq 0 -and $parsed.pseudo.Count -eq 0) { continue }
+
+        if ($vName) { $epVarToName[$vName] = $epName }
+        if ($seenEpNames.Contains($epName)) { continue }
+        [void]$seenEpNames.Add($epName)
+        [void]$epList.Add([ordered]@{
+            name     = $epName
+            unit     = $epMeta.unit
+            dpsPerEp = $epMeta.dpsPerEp
+            source   = 'wowsims'
+            stats    = $parsed.stats
+            pseudo   = $parsed.pseudo
+        })
+    }
+
+    if ($epList.Count -eq 0 -and $FallbackEpWeights.ContainsKey($Sid)) {
+        foreach ($fb in $FallbackEpWeights[$Sid]) {
+            $stOrd = [ordered]@{}
+            foreach ($k in ($fb.stats.Keys | Sort-Object { [int]$_ })) { $stOrd[$k] = $fb.stats[$k] }
+            $psOrd = [ordered]@{}
+            foreach ($k in $fb.pseudo.Keys) { $psOrd[$k] = $fb.pseudo[$k] }
+            [void]$epList.Add([ordered]@{
+                name     = $fb.name
+                unit     = $epMeta.unit
+                dpsPerEp = $epMeta.dpsPerEp
+                source   = 'calibrated'
+                stats    = $stOrd
+                pseudo   = $psOrd
+            })
+        }
+    }
+
+    return @{ list = @($epList); varToName = $epVarToName }
+}
+
+function Match-EpPresetName([string]$PresetName, $EpList) {
+    if (-not $EpList -or $EpList.Count -eq 0) { return '' }
+    $pLow = $PresetName.ToLowerInvariant()
+    $bestName = $EpList[0].name
+    $bestScore = -1
+    foreach ($ep in $EpList) {
+        $eLow = $ep.name.ToLowerInvariant()
+        if ($eLow -eq $pLow) { return $ep.name }
+        $score = 0
+        foreach ($tok in ($eLow -split '[^a-z0-9]+')) {
+            if ($tok.Length -lt 2) { continue }
+            if ($pLow -match [regex]::Escape($tok)) { $score += 10 }
+        }
+        if ($pLow -match '\bhc\b|holy' -and $eLow -match 'holy') { $score += 8 }
+        if ($pLow -match 'disc' -and $eLow -match 'disc') { $score += 8 }
+        if ($pLow -match 'aff' -and $eLow -match 'affliction|shadow') { $score += 8 }
+        if ($pLow -match 'destro' -and $eLow -match 'fire|destro') { $score += 8 }
+        if ($pLow -match 'demo' -and $eLow -match 'shadow|fire') { $score += 4 }
+        if ($pLow -match 'combat|sinister|ss|venom|sword' -and $eLow -match 'sinister') { $score += 8 }
+        if ($pLow -match 'backstab|\bbs\b|dagger' -and $eLow -match 'dagger') { $score += 8 }
+        if ($pLow -match 'muti|asn' -and $eLow -match 'assassination') { $score += 8 }
+        if ($pLow -match 'sub|hemo' -and $eLow -match 'subtlety') { $score += 8 }
+        if ($score -gt $bestScore) {
+            $bestScore = $score
+            $bestName = $ep.name
+        }
+    }
+    return $bestName
+}
+
 Write-Host '[3/5] Discovering specs and fetching presets from wowsims/forever...'
 $specPaths = @{}
 foreach ($node in $treeInfo['tree']) {
@@ -887,6 +1139,10 @@ foreach ($sid in ($specPaths.Keys | Sort-Object)) {
 
     $gearVarToTalent = @{}
     $officialBuilds = New-Object System.Collections.ArrayList
+    $epParsed = Parse-PresetsTsEpWeights $presetsTs $sid
+    $epVarToName = $epParsed.varToName
+    $buildNameToEp = @{}
+    $gearVarToEp = @{}
 
     foreach ($bm in [regex]::Matches($presetsTs, "makePresetBuild\(\s*['""]([^'""]+)['""]\s*,\s*\{([\s\S]*?)\}\s*\)")) {
         $bName = $bm.Groups[1].Value
@@ -894,12 +1150,19 @@ foreach ($sid in ($specPaths.Keys | Sort-Object)) {
         $grpM = [regex]::Match($bBody, "\bgroup\s*:\s*['""]([^'""]+)['""]")
         $gm2 = [regex]::Match($bBody, "\bgear\s*:\s*(\w+)")
         $tm2 = [regex]::Match($bBody, "\btalents\s*:\s*(\w+)")
+        $em2 = [regex]::Match($bBody, "\bepWeights\s*:\s*(\w+)")
         $bGroup = if ($grpM.Success) { $grpM.Groups[1].Value } else { '' }
         $gVar = if ($gm2.Success) { $gm2.Groups[1].Value } else { '' }
         $tVar = if ($tm2.Success) { $tm2.Groups[1].Value } else { '' }
+        $eVar = if ($em2.Success) { $em2.Groups[1].Value } else { '' }
+        $epName = if ($eVar -and $epVarToName.ContainsKey($eVar)) { $epVarToName[$eVar] } else { '' }
+        if ($epName) {
+            $buildNameToEp[$bName] = $epName
+            if ($gVar -and -not $gearVarToEp.ContainsKey($gVar)) { $gearVarToEp[$gVar] = $epName }
+        }
         $tStr = if ($tVar -and $talentVarToString.ContainsKey($tVar)) { $talentVarToString[$tVar] } else { '' }
         if ($gVar -and $tStr -and -not $gearVarToTalent.ContainsKey($gVar)) { $gearVarToTalent[$gVar] = $tStr }
-        [void]$officialBuilds.Add(@{ name = $bName; group = $bGroup; gearVar = $gVar; talents = $tStr; talentName = $(if ($tStr -and $talentNameByString.ContainsKey($tStr)) { $talentNameByString[$tStr] } else { $bName }) })
+        [void]$officialBuilds.Add(@{ name = $bName; group = $bGroup; gearVar = $gVar; epName = $epName; talents = $tStr; talentName = $(if ($tStr -and $talentNameByString.ContainsKey($tStr)) { $talentNameByString[$tStr] } else { $bName }) })
     }
     foreach ($bm in [regex]::Matches($presetsTs, "\bbuild\(\s*['""]([^'""]+)['""]\s*,\s*(\w+)(?:\s*,\s*(?:\{[^}]*\bgear\s*:\s*(\w+)[^}]*\}|(\w+)))?\s*\)")) {
         $bName = $bm.Groups[1].Value
@@ -909,7 +1172,7 @@ foreach ($sid in ($specPaths.Keys | Sort-Object)) {
             $tStr = $buildVarToData[$sVar].talents
             & $addTalentEntry $bName $tStr
             if ($gVar -and -not $gearVarToTalent.ContainsKey($gVar)) { $gearVarToTalent[$gVar] = $tStr }
-            [void]$officialBuilds.Add(@{ name = $bName; group = ''; gearVar = $gVar; talents = $tStr; talentName = $(if ($talentNameByString.ContainsKey($tStr)) { $talentNameByString[$tStr] } else { $bName }) })
+            [void]$officialBuilds.Add(@{ name = $bName; group = ''; gearVar = $gVar; epName = ''; talents = $tStr; talentName = $(if ($talentNameByString.ContainsKey($tStr)) { $talentNameByString[$tStr] } else { $bName }) })
         }
     }
     foreach ($bm in [regex]::Matches($presetsTs, "makePresetBuildFromJSON\(\s*['""]([^'""]+)['""]\s*,\s*[^,]+,\s*(\w+)(?:\s*,\s*\{[^}]*\bgear\s*:\s*(\w+)[^}]*\})?")) {
@@ -992,17 +1255,19 @@ foreach ($sid in ($specPaths.Keys | Sort-Object)) {
             $phase = Classify-Phase $ob.name $clonedSlots
             $totalPresets++
             $totalGearItems += $clonedSlots.Count
+            $matchedEp = if ($ob.epName) { $ob.epName } elseif ($buildNameToEp.ContainsKey($ob.name)) { $buildNameToEp[$ob.name] } elseif ($gearVarToEp.ContainsKey($ob.gearVar)) { $gearVarToEp[$ob.gearVar] } else { Match-EpPresetName $ob.name $epParsed.list }
             [void]$presetsList.Add([ordered]@{
-                id          = (To-Slug ($sid + '_' + $ob.name))
-                name        = $ob.name
-                phase       = $phase
-                talents     = $pTal
-                talentName  = $pTalName
-                talentSplit = (Compute-TalentSplit $pTal)
-                note        = ''
-                origin      = 'wowsims'
-                slots       = $clonedSlots
-                consumables = $defaultConsumes
+                id           = (To-Slug ($sid + '_' + $ob.name))
+                name         = $ob.name
+                phase        = $phase
+                talents      = $pTal
+                talentName   = $pTalName
+                talentSplit  = (Compute-TalentSplit $pTal)
+                epPresetName = $matchedEp
+                note         = ''
+                origin       = 'wowsims'
+                slots        = $clonedSlots
+                consumables  = $defaultConsumes
             })
         }
     }
@@ -1019,17 +1284,19 @@ foreach ($sid in ($specPaths.Keys | Sort-Object)) {
         $tName = if ($pickedTalent -and $talentNameByString.ContainsKey($pickedTalent)) { $talentNameByString[$pickedTalent] } elseif ($talentsList.Count -gt 0) { $talentsList[0].name } else { '' }
         $totalPresets++
         $totalGearItems += $gs.slots.Count
+        $matchedEp = if ($gs.gVar -and $gearVarToEp.ContainsKey($gs.gVar)) { $gearVarToEp[$gs.gVar] } elseif ($buildNameToEp.ContainsKey($gs.label)) { $buildNameToEp[$gs.label] } else { Match-EpPresetName $gs.label $epParsed.list }
         [void]$presetsList.Add([ordered]@{
-            id          = (To-Slug ($sid + '_' + $gs.label))
-            name        = $gs.label
-            phase       = $phase
-            talents     = $pickedTalent
-            talentName  = $tName
-            talentSplit = (Compute-TalentSplit $pickedTalent)
-            note        = ''
-            origin      = 'wowsims'
-            slots       = $gs.slots
-            consumables = $defaultConsumes
+            id           = (To-Slug ($sid + '_' + $gs.label))
+            name         = $gs.label
+            phase        = $phase
+            talents      = $pickedTalent
+            talentName   = $tName
+            talentSplit  = (Compute-TalentSplit $pickedTalent)
+            epPresetName = $matchedEp
+            note         = ''
+            origin       = 'wowsims'
+            slots        = $gs.slots
+            consumables  = $defaultConsumes
         })
     }
 
@@ -1046,16 +1313,17 @@ foreach ($sid in ($specPaths.Keys | Sort-Object)) {
             $totalPresets++
             $totalGearItems += $clonedSlots.Count
             [void]$presetsList.Add([ordered]@{
-                id          = (To-Slug ($sid + '_' + $pName))
-                name        = $pName
-                phase       = 'Pre-Raid'
-                talents     = $pt.talents
-                talentName  = $pt.name
-                talentSplit = $pt.split
-                note        = ''
-                origin      = 'wowsims'
-                slots       = $clonedSlots
-                consumables = $defaultConsumes
+                id           = (To-Slug ($sid + '_' + $pName))
+                name         = $pName
+                phase        = 'Pre-Raid'
+                talents      = $pt.talents
+                talentName   = $pt.name
+                talentSplit  = $pt.split
+                epPresetName = (Match-EpPresetName $pName $epParsed.list)
+                note         = ''
+                origin       = 'wowsims'
+                slots        = $clonedSlots
+                consumables  = $defaultConsumes
             })
         }
     }
@@ -1070,16 +1338,17 @@ foreach ($sid in ($specPaths.Keys | Sort-Object)) {
             $totalPresets++
             $totalGearItems += $slots.Count
             $presetsList.Add([ordered]@{
-                id          = (To-Slug ($sid + '_default'))
-                name        = 'Default BiS'
-                phase       = $phase
-                talents     = $defTal
-                talentName  = $tName
-                talentSplit = (Compute-TalentSplit $defTal)
-                note        = 'From defaults.siml'
-                origin      = 'wowsims'
-                slots       = $slots
-                consumables = $defaultConsumes
+                id           = (To-Slug ($sid + '_default'))
+                name         = 'Default BiS'
+                phase        = $phase
+                talents      = $defTal
+                talentName   = $tName
+                talentSplit  = (Compute-TalentSplit $defTal)
+                epPresetName = (Match-EpPresetName 'Default' $epParsed.list)
+                note         = 'From defaults.siml'
+                origin       = 'wowsims'
+                slots        = $slots
+                consumables  = $defaultConsumes
             })
         }
     }
@@ -1093,6 +1362,7 @@ foreach ($sid in ($specPaths.Keys | Sort-Object)) {
         wowsimsUrl         = "https://www.wowsims.com/forever/$sid/"
         note               = ''
         talents            = @($talentsList)
+        epWeights          = $epParsed.list
         defaultConsumables = $defaultConsumes
         presets            = $presetsList
     })
@@ -1693,10 +1963,57 @@ $changelogDoc = [ordered]@{
     recentCommits = $recentCommits
 }
 
+# Ensure every preset (including Wowhead healers & overrides) has a matched epPresetName
+foreach ($sp in $specsOut) {
+    foreach ($pr in $sp.presets) {
+        if (-not $pr.Contains('epPresetName') -or -not $pr['epPresetName']) {
+            $pr['epPresetName'] = Match-EpPresetName ([string]$pr['name']) $sp['epWeights']
+        }
+    }
+}
 Write-Utf8NoBom $bisDataPath ($bisData | ConvertTo-Json -Depth 16 -Compress)
 Write-Utf8NoBom $talentsDataPath ($talentsDataDoc | ConvertTo-Json -Depth 12 -Compress)
 Write-Utf8NoBom $changelogPath ($changelogDoc | ConvertTo-Json -Depth 12 -Compress)
 Write-Utf8NoBom $snapPath ($newSnap | ConvertTo-Json -Depth 6 -Compress)
+
+# Export compact numeric item/enchant stat vectors for live +DPS calculations -> data/item-stats.json
+$itemStatsPath = Join-Path $ProjectRoot 'data\item-stats.json'
+$slimItems = [ordered]@{}
+foreach ($it in $db['items']) {
+    $idStr = [string]$it['id']
+    $sc0 = if ($it.ContainsKey('scalingOptions') -and $it['scalingOptions'] -and $it['scalingOptions'].ContainsKey('0')) { $it['scalingOptions']['0'] } else { $null }
+    $st = if ($sc0 -and $sc0.ContainsKey('stats') -and $sc0['stats'] -and $sc0['stats'].Count -gt 0) { $sc0['stats'] } else { $null }
+    $dpsVal = 0.0
+    if ($sc0 -and $sc0.ContainsKey('unroundedDps') -and [double]$sc0['unroundedDps'] -gt 0) {
+        $dpsVal = [Math]::Round([double]$sc0['unroundedDps'], 2)
+    } elseif ($sc0 -and $sc0.ContainsKey('weaponDamageMax') -and [double]$sc0['weaponDamageMax'] -gt 0 -and $it.ContainsKey('weaponSpeed') -and [double]$it['weaponSpeed'] -gt 0) {
+        $wMin = if ($sc0.ContainsKey('weaponDamageMin')) { [double]$sc0['weaponDamageMin'] } else { 0.0 }
+        $dpsVal = [Math]::Round((($wMin + [double]$sc0['weaponDamageMax']) / 2.0) / [double]$it['weaponSpeed'], 2)
+    }
+    $hasEff = ($it.ContainsKey('itemEffects') -and $it['itemEffects'] -and $it['itemEffects'].Count -gt 0)
+    if ($st -or $dpsVal -gt 0 -or $hasEff) {
+        $obj = [ordered]@{}
+        if ($st) { $obj['s'] = $st }
+        if ($dpsVal -gt 0) { $obj['d'] = $dpsVal }
+        if ($hasEff) { $obj['e'] = 1 }
+        if ($it.ContainsKey('handType') -and [int]$it['handType'] -gt 0) { $obj['h'] = [int]$it['handType'] }
+        if ($it.ContainsKey('rangedWeaponType') -and [int]$it['rangedWeaponType'] -gt 0) { $obj['r'] = [int]$it['rangedWeaponType'] }
+        $slimItems[$idStr] = $obj
+    }
+}
+$slimEnchants = [ordered]@{}
+foreach ($enc in $db['enchants']) {
+    if ($enc.ContainsKey('stats') -and $enc['stats'] -and $enc['stats'].Count -gt 0) {
+        $slimEnchants[[string]$enc['effectId']] = $enc['stats']
+    }
+}
+$itemStatsDoc = [ordered]@{
+    generatedAt = $nowIso
+    items       = $slimItems
+    enchants    = $slimEnchants
+}
+Write-Utf8NoBom $itemStatsPath ($itemStatsDoc | ConvertTo-Json -Depth 6 -Compress)
+Write-Host ("  Exported data/item-stats.json: {0} items, {1} enchants" -f $slimItems.Count, $slimEnchants.Count)
 
 Write-Host "Sync complete!"
 Write-Host ("  Specs: {0} | Presets: {1} | Gear Items: {2}" -f $specsOut.Count, $totalPresets, $totalGearItems)

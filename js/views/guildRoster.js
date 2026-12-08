@@ -16,14 +16,20 @@ import {
   wowheadSpellDataAttr,
   wowheadSpellUrl,
   wowheadUrl,
-} from '../constants.js?v=forever10';
+} from '../constants.js?v=forever11';
 import {
   evaluateRaiderAgainstPreset,
   notify,
   saveLastSpec,
   saveSelectedChar,
   state,
-} from '../state.js?v=forever10';
+} from '../state.js?v=forever11';
+import {
+  evaluateSetUpgrades,
+  formatDeltaBadge,
+  formatOutputNumber,
+  getActiveEpWeights,
+} from '../statWeights.js?v=forever11';
 
 function getRaiderSpec(raider) {
   return state.data?.specs?.find((s) => s.id === raider.specId) || null;
@@ -48,6 +54,8 @@ function renderRaiderDetail(root, ctx, raider) {
   const preset = getRaiderPreset(raider, detailPresetId);
   if (preset) detailPresetId = preset.id;
   const evalRes = evaluateRaiderAgainstPreset(raider, preset);
+  const weights = sp ? getActiveEpWeights(sp, preset) : null;
+  const setEval = (sp && preset && weights) ? evaluateSetUpgrades(preset, raider, weights, 'raider') : null;
   const cColor = CLASS_COLORS[raider.classKey] || '#f59e0b';
   const stats = raider.stats || {};
 
@@ -105,8 +113,31 @@ function renderRaiderDetail(root, ctx, raider) {
           <div class="progress-bar"><div class="progress-fill" style="width:${evalRes.trackedSlots ? Math.round((evalRes.bisCount / evalRes.trackedSlots) * 100) : 0}%"></div></div>
           <span class="progress-text">${evalRes.bisCount}/${evalRes.trackedSlots} BiS · ${evalRes.altCount} Alt · ${evalRes.enchantsHave}/${evalRes.enchantsNeeded} Enc</span>
         </div>
+        ${setEval ? `
+          <div class="total-upgrade-pill" title="Estimated remaining ${escapeHtml(setEval.unit)} gain to Full BiS (${formatOutputNumber(setEval.totalDeltaEp, 'EP')} EP across ${setEval.missingCount} slots)">
+            <strong class="mono" style="color:#4ade80;">+${formatOutputNumber(setEval.totalDeltaOutput, setEval.unit)} ${escapeHtml(setEval.unit)}${setEval.anyEffects ? '*' : ''}</strong>
+            <span style="color:var(--text-2);font-size:11px;">Remaining</span>
+          </div>
+        ` : ''}
       </div>
     </div>
+
+    ${setEval?.topUpgrades?.length ? `
+      <div class="top-upgrades-strip">
+        ${setEval.topUpgrades.slice(0, 3).map((u, idx) => `
+          <div class="top-upgrade-card" data-inspect-slot="${escapeHtml(u.slot)}" data-inspect-spec="${escapeHtml(sp.id)}" data-inspect-preset="${escapeHtml(preset.id)}" title="Click to inspect stat EP breakdown">
+            <div class="top-upgrade-left">
+              <img class="item-icon" src="${iconUrl(u.item.icon)}" alt="" loading="lazy" onerror="this.src='https://wow.zamimg.com/images/wow/icons/medium/inv_misc_questionmark.jpg'" />
+              <div style="min-width:0;">
+                <div class="top-upgrade-title ${qualityClass(u.item.quality)}">#${idx + 1} ${escapeHtml(u.item.name)}</div>
+                <div class="top-upgrade-sub">${escapeHtml(u.slotLabel)} · ${escapeHtml(u.item.sourceText || 'BiS')}</div>
+              </div>
+            </div>
+            ${formatDeltaBadge(u.deltaOutput, u.unit, u.hasEffect, { deltaEp: u.deltaEp })}
+          </div>
+        `).join('')}
+      </div>
+    ` : ''}
 
     <div class="sheet-wrap sheet-wrap-tall">
       <table class="sheet">
@@ -115,6 +146,7 @@ function renderRaiderDetail(root, ctx, raider) {
             <th>Slot</th>
             <th>Currently Equipped (Armory)</th>
             <th>Status</th>
+            <th>Upgrade (${escapeHtml(weights?.unit || 'DPS')})</th>
             <th>Target BiS (${escapeHtml(preset?.name || 'WoWSims')})</th>
             <th>Target Enchant</th>
             <th>Source</th>
@@ -133,6 +165,10 @@ function renderRaiderDetail(root, ctx, raider) {
                   ? '<span class="tag tag-upgrade">Needs Upgrade</span>'
                   : '<span class="tag tag-wowsims">—</span>';
             const missingEnc = target?.enchant && eq && !(eq.enchantId > 0 || eq.enchantName);
+            const sCmp = setEval?.perSlot?.[slot];
+            const deltaCell = status === 'bis'
+              ? '<span style="color:#4ade80;font-size:11.5px;font-weight:700;">BiS ✓</span>'
+              : (sCmp?.comparable ? formatDeltaBadge(sCmp.deltaOutput, sCmp.unit, sCmp.hasEffect, { showZero: true, deltaEp: sCmp.deltaEp }) : '<span style="color:var(--text-2)">—</span>');
 
             return `
               <tr class="${status === 'bis' ? 'row-owned' : ''}">
@@ -152,6 +188,7 @@ function renderRaiderDetail(root, ctx, raider) {
                   ${statusBadge}
                   ${missingEnc ? '<div style="margin-top:3px;"><span class="tag tag-missing-enc">No Enchant</span></div>' : ''}
                 </td>
+                <td>${deltaCell}</td>
                 <td>
                   ${target?.item ? `
                     <div class="item-cell" data-inspect-slot="${escapeHtml(slot)}" data-inspect-spec="${escapeHtml(sp.id)}" data-inspect-preset="${escapeHtml(preset.id)}">

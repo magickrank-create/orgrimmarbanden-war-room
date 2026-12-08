@@ -1,5 +1,5 @@
-import { SLOT_ORDER } from './constants.js?v=forever10';
-import { evaluateRaiderAgainstPreset } from './state.js?v=forever10';
+import { SLOT_ORDER } from './constants.js?v=forever11';
+import { evaluateRaiderAgainstPreset } from './state.js?v=forever11';
 
 function downloadBlob(filename, content, mime) {
   const blob = new Blob([content], { type: mime });

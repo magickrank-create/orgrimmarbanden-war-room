@@ -1,5 +1,6 @@
-import { CLASS_COLORS, SLOT_LABELS, SLOT_ORDER, escapeHtml, iconUrl, qualityClass, sourceTagClass, wowheadItemDataAttr, wowheadUrl } from '../constants.js?v=forever10';
-import { matchArmoryItem, saveLastSpec, state, notify } from '../state.js?v=forever10';
+import { CLASS_COLORS, SLOT_LABELS, SLOT_ORDER, escapeHtml, iconUrl, qualityClass, sourceTagClass, wowheadItemDataAttr, wowheadUrl } from '../constants.js?v=forever11';
+import { matchArmoryItem, saveLastSpec, state, notify } from '../state.js?v=forever11';
+import { compareItems, formatOutputNumber, getActiveEpWeights, scoreItem } from '../statWeights.js?v=forever11';
 
 export function buildBossLootIndex(data, phaseFilter = 'All') {
   const byItem = new Map();
@@ -50,25 +51,52 @@ export function renderBossLoot(root, ctx) {
   const entries = buildBossLootIndex(state.data, state.bossFilterPhase);
   const zones = ['All', ...new Set(entries.map((e) => e.zoneName))].sort((a, b) => (a === 'All' ? -1 : b === 'All' ? 1 : a.localeCompare(b)));
 
-  // Index raiders per specId+presetId who do NOT already own each item
+  // Index raiders per specId+presetId who do NOT already own each item, ranked by highest +DPS/+HPS/+EP gain
   const raiders = state.roster?.raiders || [];
+  const specsById = new Map((state.data?.specs || []).map((s) => [s.id, s]));
+
   function getGuildNeeders(entry) {
     if (!raiders.length) return [];
     const needers = [];
     const seen = new Set();
+    const pairSlot = entry.slot === 'finger1' ? 'finger2' : entry.slot === 'finger2' ? 'finger1' : entry.slot === 'trinket1' ? 'trinket2' : entry.slot === 'trinket2' ? 'trinket1' : '';
     for (const w of entry.wanters) {
+      const sp = specsById.get(w.specId);
+      const pr = sp?.presets?.find((p) => p.id === w.presetId) || null;
+      const weights = sp ? getActiveEpWeights(sp, pr) : null;
       for (const r of raiders) {
         if (seen.has(r.name)) continue;
         if (r.specId !== w.specId) continue;
         if (r.presetId && r.presetId !== w.presetId) continue;
-        const eq = r.gear?.[entry.slot];
-        const pairSlot = entry.slot === 'finger1' ? 'finger2' : entry.slot === 'finger2' ? 'finger1' : entry.slot === 'trinket1' ? 'trinket2' : entry.slot === 'trinket2' ? 'trinket1' : '';
-        const eqPair = pairSlot ? r.gear?.[pairSlot] : null;
+        const eq = r.gear?.[entry.slot] || null;
+        const eqPair = pairSlot ? (r.gear?.[pairSlot] || null) : null;
         if (matchArmoryItem(eq, entry.item) || matchArmoryItem(eqPair, entry.item)) continue;
         seen.add(r.name);
-        needers.push(r);
+
+        let baseEq = eq;
+        let cmpSlot = entry.slot;
+        if (pairSlot) {
+          if (!eq) { baseEq = null; cmpSlot = entry.slot; }
+          else if (!eqPair) { baseEq = null; cmpSlot = pairSlot; }
+          else if (weights) {
+            const s1 = scoreItem(eq.id || 0, entry.slot, weights);
+            const s2 = scoreItem(eqPair.id || 0, pairSlot, weights);
+            if (s1.known && s2.known && s2.ep < s1.ep) {
+              baseEq = eqPair;
+              cmpSlot = pairSlot;
+            }
+          }
+        }
+        const cmp = weights ? compareItems(entry.item.id || 0, baseEq?.id || 0, cmpSlot, weights) : null;
+        needers.push({
+          raider: r,
+          cmp,
+          deltaOutput: cmp?.comparable ? cmp.deltaOutput : -999999,
+          equippedName: baseEq?.name || 'Empty',
+        });
       }
     }
+    needers.sort((a, b) => b.deltaOutput - a.deltaOutput || a.raider.name.localeCompare(b.raider.name));
     return needers;
   }
 
@@ -84,7 +112,7 @@ export function renderBossLoot(root, ctx) {
     if (state.bossFilterZone !== 'All' && e.zoneName !== state.bossFilterZone) return false;
     if (!q) return true;
     const wanterText = e.wanters.map((w) => `${w.className} ${w.specName} ${w.presetName}`).join(' ');
-    const neederText = getGuildNeeders(e).map((r) => r.name).join(' ');
+    const neederText = getGuildNeeders(e).map((n) => n.raider.name).join(' ');
     return `${e.item.name} ${e.zoneName} ${e.bossName} ${e.item.sourceText} ${wanterText} ${neederText}`.toLowerCase().includes(q);
   });
 
@@ -165,9 +193,19 @@ export function renderBossLoot(root, ctx) {
               </td>
               ${raiders.length ? `
                 <td>
-                  ${needers.length ? needers.slice(0, 8).map((r) => {
+                  ${needers.length ? needers.slice(0, 8).map((n) => {
+                    const r = n.raider;
+                    const c = n.cmp;
                     const col = CLASS_COLORS[r.classKey] || '#cbd5e1';
-                    return `<span class="spec-chip" data-jump-raider="${escapeHtml(r.name)}" style="color:${col};border-color:${col}44;">${escapeHtml(r.name)}</span>`;
+                    const hasDelta = c?.comparable && Math.abs(c.deltaOutput) > 0.05;
+                    const deltaLabel = hasDelta
+                      ? `${c.deltaOutput > 0 ? '+' : ''}${formatOutputNumber(c.deltaOutput, c.unit)} ${c.unit}${c.hasEffect ? '*' : ''}`
+                      : '';
+                    const deltaColor = c?.deltaOutput > 0.05 ? '#4ade80' : '#fda4af';
+                    const tip = c?.comparable
+                      ? `${r.name}: ${deltaLabel || '0'} vs ${n.equippedName} (${c.deltaEp >= 0 ? '+' : ''}${formatOutputNumber(c.deltaEp, 'EP')} EP)`
+                      : `${r.name} (Replaces ${n.equippedName})`;
+                    return `<span class="spec-chip needer-chip" data-jump-raider="${escapeHtml(r.name)}" style="color:${col};border-color:${col}44;" title="${escapeHtml(tip)}"><span>${escapeHtml(r.name)}</span>${deltaLabel ? `<span class="needer-delta" style="color:${deltaColor};">${escapeHtml(deltaLabel)}</span>` : ''}</span>`;
                   }).join('') + (needers.length > 8 ? `<span class="tag tag-wowsims">+${needers.length - 8} more</span>` : '')
                     : '<span style="color:var(--text-2);font-size:11.5px;">All covered / none</span>'}
                 </td>

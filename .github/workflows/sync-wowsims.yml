@@ -10,6 +10,7 @@ on:
     paths-ignore:
       - 'data/bis-data.json'
       - 'data/talents-data.json'
+      - 'data/item-stats.json'
       - 'data/changelog.json'
       - 'data/previous-snapshot.json'
       - 'data/dump.json'
@@ -50,7 +51,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add data/bis-data.json data/talents-data.json data/changelog.json data/previous-snapshot.json data/guild-roster.json data/dump.json data/dump.lua
+          git add data/bis-data.json data/talents-data.json data/item-stats.json data/changelog.json data/previous-snapshot.json data/guild-roster.json data/dump.json data/dump.lua
           if ! git diff --cached --quiet; then
             git commit -m "chore: sync BiS & Armory roster data"
             git push
