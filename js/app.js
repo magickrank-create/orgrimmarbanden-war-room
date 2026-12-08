@@ -11,8 +11,8 @@ import {
   sourceTagClass,
   wowheadItemDataAttr,
   wowheadUrl,
-} from './constants.js';
-import { exportWorkbook } from './exportXlsx.js';
+} from './constants.js?v=forever2';
+import { exportWorkbook } from './exportXlsx.js?v=forever2';
 import {
   applyShareHashIfPresent,
   loadPersistedState,
@@ -23,12 +23,12 @@ import {
   saveSidebarCollapsed,
   state,
   subscribe,
-} from './state.js';
-import { renderBisGrid } from './views/bisGrid.js';
-import { renderBossLoot } from './views/bossLoot.js';
-import { renderChangelog } from './views/changelog.js';
-import { renderConsumables } from './views/consumables.js';
-import { renderOverrideStudio } from './views/overrideStudio.js';
+} from './state.js?v=forever2';
+import { renderBisGrid } from './views/bisGrid.js?v=forever2';
+import { renderBossLoot } from './views/bossLoot.js?v=forever2';
+import { renderChangelog } from './views/changelog.js?v=forever2';
+import { renderConsumables } from './views/consumables.js?v=forever2';
+import { renderOverrideStudio } from './views/overrideStudio.js?v=forever2';
 
 const appEl = document.getElementById('app');
 const viewRoot = document.getElementById('viewRoot');

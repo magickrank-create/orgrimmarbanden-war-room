@@ -11,7 +11,7 @@ import {
   wowheadSpellDataAttr,
   wowheadSpellUrl,
   wowheadUrl,
-} from '../constants.js';
+} from '../constants.js?v=forever2';
 import {
   encodeShareHash,
   getPresetOwned,
@@ -19,7 +19,7 @@ import {
   saveLastSpec,
   state,
   toggleOwnedSlot,
-} from '../state.js';
+} from '../state.js?v=forever2';
 
 function getRecentChangedMap() {
   const map = new Map();

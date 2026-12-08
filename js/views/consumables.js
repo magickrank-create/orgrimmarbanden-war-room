@@ -1,5 +1,5 @@
-import { CLASS_COLORS, classIconUrl, escapeHtml, iconUrl, wowheadItemDataAttr, wowheadUrl } from '../constants.js';
-import { notify, saveLastSpec, state } from '../state.js';
+import { CLASS_COLORS, classIconUrl, escapeHtml, iconUrl, wowheadItemDataAttr, wowheadUrl } from '../constants.js?v=forever2';
+import { notify, saveLastSpec, state } from '../state.js?v=forever2';
 
 let plannerHours = 3;
 let plannerWipes = 4;
