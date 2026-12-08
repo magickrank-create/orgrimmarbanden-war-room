@@ -11,8 +11,8 @@ import {
   sourceTagClass,
   wowheadItemDataAttr,
   wowheadUrl,
-} from './constants.js?v=forever8';
-import { exportWorkbook } from './exportXlsx.js?v=forever8';
+} from './constants.js?v=forever9';
+import { exportWorkbook } from './exportXlsx.js?v=forever9';
 import {
   applyShareHashIfPresent,
   loadPersistedState,
@@ -24,13 +24,13 @@ import {
   saveSidebarCollapsed,
   state,
   subscribe,
-} from './state.js?v=forever8';
-import { renderBisGrid } from './views/bisGrid.js?v=forever8';
-import { renderBossLoot } from './views/bossLoot.js?v=forever8';
-import { renderChangelog } from './views/changelog.js?v=forever8';
-import { renderConsumables } from './views/consumables.js?v=forever8';
-import { renderGuildRoster } from './views/guildRoster.js?v=forever8';
-import { renderOverrideStudio } from './views/overrideStudio.js?v=forever8';
+} from './state.js?v=forever9';
+import { renderBisGrid } from './views/bisGrid.js?v=forever9';
+import { renderBossLoot } from './views/bossLoot.js?v=forever9';
+import { renderChangelog } from './views/changelog.js?v=forever9';
+import { renderConsumables } from './views/consumables.js?v=forever9';
+import { renderGuildRoster } from './views/guildRoster.js?v=forever9';
+import { renderOverrideStudio } from './views/overrideStudio.js?v=forever9';
 
 const appEl = document.getElementById('app');
 const viewRoot = document.getElementById('viewRoot');
@@ -95,7 +95,7 @@ function openItemDrawer(specId, presetId, slot, altIdx = null) {
       ${!isAlt && sl.lootPrio ? `<div class="kv-key">Loot Prio</div><div><span class="tag tag-upgrade">${escapeHtml(sl.lootPrio)}</span></div>` : ''}
       ${!isAlt && sl.note ? `<div class="kv-key">Guild Note</div><div>${escapeHtml(sl.note)}</div>` : ''}
       <div class="kv-key">Origin</div>
-      <div><span class="tag ${it.origin === 'custom' ? 'tag-custom' : 'tag-wowsims'}">${isAlt ? escapeHtml(it.badge || 'Pre-Raid Alt') : (it.origin === 'custom' ? 'Guild Override' : 'WoWSims Preset')}</span></div>
+      <div><span class="tag ${it.origin === 'custom' ? 'tag-custom' : it.origin === 'wowhead' ? 'tag-wowhead' : 'tag-wowsims'}">${isAlt ? escapeHtml(it.badge || 'Pre-Raid Alt') : (it.origin === 'custom' ? 'Guild Override' : it.origin === 'wowhead' ? 'Wowhead Forever' : 'WoWSims Preset')}</span></div>
     </div>
 
     ${!isAlt && sl.alts?.length ? `
@@ -125,6 +125,7 @@ function openItemDrawer(specId, presetId, slot, altIdx = null) {
 
     <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:4px;">
       <a class="btn btn-primary" href="${escapeHtml(wowheadUrl(it.id, it.name))}" target="_blank" rel="noopener" ${wowheadItemDataAttr(it, !isAlt ? (sl.enchant?.effectId || 0) : 0) ? `data-wowhead="${escapeHtml(wowheadItemDataAttr(it, !isAlt ? (sl.enchant?.effectId || 0) : 0))}"` : ''} data-whtticon="false">Open on Wowhead Forever &#8599;</a>
+      ${(preset.guideUrl || spec.wowheadGuideUrl) ? `<a class="btn" href="${escapeHtml(preset.guideUrl || spec.wowheadGuideUrl)}" target="_blank" rel="noopener">Wowhead BiS Guide &#8599;</a>` : ''}
       <a class="btn" href="${escapeHtml(spec.wowsimsUrl)}" target="_blank" rel="noopener">Open ${escapeHtml(spec.specName)} Sim &#8599;</a>
     </div>
   `;

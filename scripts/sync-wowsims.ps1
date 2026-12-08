@@ -1098,6 +1098,115 @@ foreach ($sid in ($specPaths.Keys | Sort-Object)) {
     })
 }
 
+Write-Host '[3.5/5] Merging Wowhead Forever Healer BiS guides (data/wowhead-healers.json)...'
+$whPath = Join-Path $ProjectRoot 'data\wowhead-healers.json'
+if (Test-Path $whPath) {
+    $whDoc = Parse-FastJson ([System.IO.File]::ReadAllText($whPath, $Script:Utf8NoBom))
+    if ($whDoc -and $whDoc.ContainsKey('specs')) {
+        foreach ($specId in $whDoc['specs'].Keys) {
+            $whSpec = $whDoc['specs'][$specId]
+            $targetSpec = $specsOut | Where-Object { $_.id -eq $specId } | Select-Object -First 1
+            if (-not $targetSpec) { continue }
+            if ($whSpec.ContainsKey('guideUrl') -and $whSpec['guideUrl']) { $targetSpec['wowheadGuideUrl'] = [string]$whSpec['guideUrl'] }
+            if ($whSpec.ContainsKey('enchantsGuideUrl') -and $whSpec['enchantsGuideUrl']) { $targetSpec['wowheadEnchantsUrl'] = [string]$whSpec['enchantsGuideUrl'] }
+            if ($whSpec.ContainsKey('note') -and $whSpec['note']) { $targetSpec['note'] = [string]$whSpec['note'] }
+
+            if ($whSpec.ContainsKey('consumables') -and $whSpec['consumables']) {
+                $whCons = $whSpec['consumables']
+                $cMap = @{ flask='flask'; food='food'; resourcePot='resource_pot'; offensivePot='offensive_pot'; conjured='conjured'; mhImbue='mh_imbue'; ohImbue='oh_imbue'; explosive='explosive' }
+                foreach ($k in $cMap.Keys) {
+                    $tKey = $cMap[$k]
+                    if ($whCons.ContainsKey($k) -and $whCons[$k] -and -not $targetSpec.defaultConsumables.Contains($tKey)) {
+                        $cn = ([string]$whCons[$k]).ToLowerInvariant()
+                        if ($consumablesByName.ContainsKey($cn)) {
+                            $targetSpec.defaultConsumables[$tKey] = Format-ResolvedConsumable $consumablesByName[$cn] 'wowhead'
+                        } elseif ($itemsByName.ContainsKey($cn)) {
+                            $targetSpec.defaultConsumables[$tKey] = Format-ResolvedConsumable $itemsByName[$cn] 'wowhead'
+                        }
+                    }
+                }
+                if ($whCons.ContainsKey('elixirs') -and -not $targetSpec.defaultConsumables.Contains('elixir')) {
+                    $elArr = @()
+                    foreach ($en in $whCons['elixirs']) {
+                        $enl = ([string]$en).ToLowerInvariant()
+                        if ($consumablesByName.ContainsKey($enl)) { $elArr += Format-ResolvedConsumable $consumablesByName[$enl] 'wowhead' }
+                    }
+                    if ($elArr.Count -gt 0) { $targetSpec.defaultConsumables['elixir'] = $elArr }
+                }
+            }
+
+            if ($whSpec.ContainsKey('replaceExistingPresets') -and $whSpec['replaceExistingPresets']) {
+                foreach ($oldPr in $targetSpec.presets) {
+                    $totalPresets--
+                    $totalGearItems -= $oldPr.slots.Count
+                }
+                $targetSpec.presets.Clear()
+            }
+
+            if ($whSpec.ContainsKey('presets')) {
+                foreach ($wp in $whSpec['presets']) {
+                    $pName = [string]$wp['name']
+                    $pSlots = [ordered]@{}
+                    if ($wp.ContainsKey('slots')) {
+                        foreach ($sk in $wp['slots'].Keys) {
+                            $ws = $wp['slots'][$sk]
+                            $iid = [int]$ws['itemId']
+                            if (-not $itemsById.ContainsKey($iid)) { continue }
+                            $resolvedItem = Format-ResolvedItem $itemsById[$iid] $null 'wowhead'
+                            $resolvedEnc = $null
+                            if ($ws.ContainsKey('enchantEffectId') -and $ws['enchantEffectId']) {
+                                $eid = [int]$ws['enchantEffectId']
+                                if ($enchantsByEffectId.ContainsKey($eid)) {
+                                    $resolvedEnc = Format-ResolvedEnchant $enchantsByEffectId[$eid] 'wowhead'
+                                }
+                            }
+                            $altsArr = @()
+                            if ($ws.ContainsKey('altIds') -and $ws['altIds']) {
+                                foreach ($aid in $ws['altIds']) {
+                                    $aidInt = [int]$aid
+                                    if ($itemsById.ContainsKey($aidInt)) {
+                                        $afmt = Format-ResolvedItem $itemsById[$aidInt] $null 'wowhead'
+                                        $afmt['badge'] = 'Wowhead Alt'
+                                        $altsArr += $afmt
+                                    }
+                                }
+                            }
+                            $pSlots[$sk] = [ordered]@{
+                                item     = $resolvedItem
+                                enchant  = $resolvedEnc
+                                alts     = @($altsArr)
+                                note     = $(if ($ws.ContainsKey('note')) { [string]$ws['note'] } else { '' })
+                                lootPrio = ''
+                            }
+                        }
+                    }
+                    $pTal = if ($wp.ContainsKey('talents')) { [string]$wp['talents'] } else { '' }
+                    $pTalName = if ($wp.ContainsKey('talentName')) { [string]$wp['talentName'] } else { $pName }
+                    $whConsClone = [ordered]@{}
+                    foreach ($ck in $targetSpec.defaultConsumables.Keys) { $whConsClone[$ck] = $targetSpec.defaultConsumables[$ck] }
+                    $newPr = [ordered]@{
+                        id               = (To-Slug ($specId + '_' + $pName))
+                        name             = $pName
+                        phase            = $(if ($wp.ContainsKey('phase')) { [string]$wp['phase'] } else { 'Pre-Raid' })
+                        talents          = $pTal
+                        talentName       = $pTalName
+                        talentSplit      = (Compute-TalentSplit $pTal)
+                        note             = $(if ($wp.ContainsKey('note')) { [string]$wp['note'] } else { '' })
+                        origin           = 'wowhead'
+                        guideUrl         = $(if ($wp.ContainsKey('guideUrl') -and $wp['guideUrl']) { [string]$wp['guideUrl'] } elseif ($whSpec.ContainsKey('guideUrl')) { [string]$whSpec['guideUrl'] } else { '' })
+                        enchantsGuideUrl = $(if ($wp.ContainsKey('enchantsGuideUrl') -and $wp['enchantsGuideUrl']) { [string]$wp['enchantsGuideUrl'] } elseif ($whSpec.ContainsKey('enchantsGuideUrl')) { [string]$whSpec['enchantsGuideUrl'] } else { '' })
+                        slots            = $pSlots
+                        consumables      = $whConsClone
+                    }
+                    [void]$targetSpec.presets.Add($newPr)
+                    $totalPresets++
+                    $totalGearItems += $pSlots.Count
+                }
+            }
+        }
+    }
+}
+
 Write-Host '[4/5] Merging custom guild overrides (data/overrides.json)...'
 $overridesPath = Join-Path $ProjectRoot 'data\overrides.json'
 $overridesMeta = @{ guildName = "OrgrimmarBanden's War Room"; raidLaunchDate = '2026-12-09'; announcement = '' }

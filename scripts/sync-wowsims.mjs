@@ -840,6 +840,85 @@ async function main() {
     });
   }
 
+  console.log('[3.5/5] Merging Wowhead Forever Healer BiS guides (data/wowhead-healers.json)...');
+  try {
+    const whDoc = JSON.parse(await fs.readFile(path.join(PROJECT_ROOT, 'data', 'wowhead-healers.json'), 'utf8'));
+    for (const [specId, whSpec] of Object.entries(whDoc.specs || {})) {
+      const targetSpec = specsOut.find((s) => s.id === specId);
+      if (!targetSpec) continue;
+      if (whSpec.guideUrl) targetSpec.wowheadGuideUrl = whSpec.guideUrl;
+      if (whSpec.enchantsGuideUrl) targetSpec.wowheadEnchantsUrl = whSpec.enchantsGuideUrl;
+      if (whSpec.note) targetSpec.note = whSpec.note;
+
+      if (whSpec.consumables) {
+        const cMap = { flask: 'flask', food: 'food', resourcePot: 'resource_pot', offensivePot: 'offensive_pot', conjured: 'conjured', mhImbue: 'mh_imbue', ohImbue: 'oh_imbue', explosive: 'explosive' };
+        for (const [k, target] of Object.entries(cMap)) {
+          if (whSpec.consumables[k] && !targetSpec.defaultConsumables[target]) {
+            const cn = String(whSpec.consumables[k]).toLowerCase();
+            const hit = consumablesByName.get(cn) || itemsByName.get(cn);
+            if (hit) targetSpec.defaultConsumables[target] = formatResolvedConsumable(hit, 'wowhead');
+          }
+        }
+        if (whSpec.consumables.elixirs && !targetSpec.defaultConsumables.elixir) {
+          const elArr = whSpec.consumables.elixirs
+            .map((en) => consumablesByName.get(String(en).toLowerCase()))
+            .filter(Boolean)
+            .map((hit) => formatResolvedConsumable(hit, 'wowhead'));
+          if (elArr.length) targetSpec.defaultConsumables.elixir = elArr;
+        }
+      }
+
+      if (whSpec.replaceExistingPresets) {
+        for (const oldPr of targetSpec.presets) {
+          totalPresets--;
+          totalGearItems -= Object.keys(oldPr.slots || {}).length;
+        }
+        targetSpec.presets.length = 0;
+      }
+
+      for (const wp of whSpec.presets || []) {
+        const pSlots = {};
+        for (const [sk, ws] of Object.entries(wp.slots || {})) {
+          const rawItem = itemsById.get(Number(ws.itemId));
+          if (!rawItem) continue;
+          const resolvedItem = formatResolvedItem(rawItem, null, 'wowhead');
+          const resolvedEnc = ws.enchantEffectId && enchantsByEffectId.has(Number(ws.enchantEffectId))
+            ? formatResolvedEnchant(enchantsByEffectId.get(Number(ws.enchantEffectId)), 'wowhead')
+            : null;
+          const altsArr = (ws.altIds || [])
+            .map((aid) => itemsById.get(Number(aid)))
+            .filter(Boolean)
+            .map((rawAlt) => ({ ...formatResolvedItem(rawAlt, null, 'wowhead'), badge: 'Wowhead Alt' }));
+          pSlots[sk] = {
+            item: resolvedItem,
+            enchant: resolvedEnc,
+            alts: altsArr,
+            note: ws.note || '',
+            lootPrio: '',
+          };
+        }
+        const pTal = wp.talents || '';
+        const pName = wp.name;
+        targetSpec.presets.push({
+          id: toSlug(`${specId}_${pName}`),
+          name: pName,
+          phase: wp.phase || 'Pre-Raid',
+          talents: pTal,
+          talentName: wp.talentName || pName,
+          talentSplit: computeTalentSplit(pTal),
+          note: wp.note || '',
+          origin: 'wowhead',
+          guideUrl: wp.guideUrl || whSpec.guideUrl || '',
+          enchantsGuideUrl: wp.enchantsGuideUrl || whSpec.enchantsGuideUrl || '',
+          slots: pSlots,
+          consumables: { ...targetSpec.defaultConsumables },
+        });
+        totalPresets++;
+        totalGearItems += Object.keys(pSlots).length;
+      }
+    }
+  } catch { /* optional wowhead-healers */ }
+
   console.log('[4/5] Merging custom guild overrides...');
   let overridesMeta = { guildName: "OrgrimmarBanden's War Room", raidLaunchDate: '2026-12-09', announcement: '' };
   try {

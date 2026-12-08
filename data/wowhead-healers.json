@@ -1,0 +1,186 @@
+{
+  "source": "https://www.wowhead.com/forever/guides/classes",
+  "specs": {
+    "shaman/restoration": {
+      "guideUrl": "https://www.wowhead.com/forever/guide/classes/shaman/restoration/bis-gear",
+      "enchantsGuideUrl": "https://www.wowhead.com/forever/guide/classes/shaman/restoration/enchants-consumables-pve-healer",
+      "note": "Synced from Wowhead Forever Phase 1 Restoration Shaman BiS & Enchants guides.",
+      "replaceExistingPresets": true,
+      "consumables": {
+        "flask": "Flask of Distilled Wisdom",
+        "food": "Sage's Tea",
+        "elixirs": ["Greater Mageblood Elixir", "Greater Cleric's Elixir", "Elixir of the Owl", "Elixir of the Phalanx"],
+        "resourcePot": "Major Mana Potion",
+        "conjured": "Demonic Rune",
+        "mhImbue": "Lesser Mana Oil"
+      },
+      "presets": [
+        {
+          "name": "Pre-Raid BiS (Wowhead)",
+          "phase": "Pre-Raid",
+          "talentName": "Chain Heal / Riptide",
+          "talents": "-005-5503503315513151",
+          "note": "Wowhead Forever Phase 1 / Pre-Raid BiS setup (1H+OH: Gift of the Elven Magi + Lei of the Lifegiver; 2H option: Glowing Brightwood Staff).",
+          "slots": {
+            "head": { "itemId": 252561, "enchantEffectId": 2544, "altIds": [227013, 14140] },
+            "neck": { "itemId": 18723, "enchantEffectId": 8219, "altIds": [13960, 13141] },
+            "shoulder": { "itemId": 274222, "altIds": [227011, 15061] },
+            "back": { "itemId": 18510, "enchantEffectId": 1888, "altIds": [272413, 18389] },
+            "chest": { "itemId": 13346, "enchantEffectId": 1891, "altIds": [15047, 227016], "note": "Alt BiS: Red Dragonscale Breastplate" },
+            "wrist": { "itemId": 13969, "enchantEffectId": 2566, "altIds": [227009, 13208] },
+            "hands": { "itemId": 12554, "enchantEffectId": 8492, "altIds": [227014, 252587] },
+            "waist": { "itemId": 14553, "altIds": [19047, 18391] },
+            "legs": { "itemId": 18386, "enchantEffectId": 2544, "altIds": [227012, 18390] },
+            "feet": { "itemId": 274217, "enchantEffectId": 8737, "altIds": [227015, 13282] },
+            "finger1": { "itemId": 16058, "altIds": [272407, 275740] },
+            "finger2": { "itemId": 22334, "altIds": [272407, 13178] },
+            "trinket1": { "itemId": 272439, "altIds": [11832, 12930] },
+            "trinket2": { "itemId": 11819, "altIds": [11832, 249473] },
+            "main_hand": { "itemId": 13360, "enchantEffectId": 8216, "altIds": [18491, 276404], "note": "2H BiS: Glowing Brightwood Staff + Mighty Healing Power" },
+            "off_hand": { "itemId": 19312, "enchantEffectId": 7661, "altIds": [15805, 11928] },
+            "ranged": { "itemId": 249398, "altIds": [23200, 272431] }
+          }
+        }
+      ]
+    },
+    "druid/restoration": {
+      "guideUrl": "https://www.wowhead.com/forever/guide/classes/druid/restoration/bis-gear",
+      "enchantsGuideUrl": "https://www.wowhead.com/forever/guide/classes/druid/restoration/enchants-consumables-pve-healer",
+      "note": "Synced from Wowhead Forever Phase 1 Restoration Druid BiS & Enchants guides.",
+      "replaceExistingPresets": true,
+      "consumables": {
+        "flask": "Flask of Distilled Wisdom",
+        "food": "Soaring Pamplona",
+        "elixirs": ["Greater Cleric's Elixir", "Greater Mageblood Elixir", "Elixir of the Owl"],
+        "resourcePot": "Major Mana Potion",
+        "conjured": "Demonic Rune",
+        "mhImbue": "Brilliant Mana Oil"
+      },
+      "presets": [
+        {
+          "name": "Pre-Raid BiS (Wowhead)",
+          "phase": "Pre-Raid",
+          "talentName": "Resto / Wild Growth",
+          "talents": "503--5553035153113021",
+          "note": "Wowhead Forever Phase 1 / Pre-Raid BiS (4pc Feralheart + throughput pieces).",
+          "slots": {
+            "head": { "itemId": 252561, "enchantEffectId": 1510, "altIds": [226786, 260212], "note": "Throughput alt: Arcanum of Focus" },
+            "neck": { "itemId": 18723, "enchantEffectId": 8219, "altIds": [13960, 1443] },
+            "shoulder": { "itemId": 226785, "altIds": [14139, 15061] },
+            "back": { "itemId": 18510, "enchantEffectId": 1888, "altIds": [13386, 276072] },
+            "chest": { "itemId": 12462, "enchantEffectId": 1891, "altIds": [13346, 22272] },
+            "wrist": { "itemId": 226782, "enchantEffectId": 2566, "altIds": [13208, 13958] },
+            "hands": { "itemId": 226784, "enchantEffectId": 8492, "altIds": [12554, 16717] },
+            "waist": { "itemId": 14553, "altIds": [272398, 19047] },
+            "legs": { "itemId": 16694, "enchantEffectId": 1510, "altIds": [226787, 18386], "note": "Throughput alt: Arcanum of Focus" },
+            "feet": { "itemId": 226781, "enchantEffectId": 8737, "altIds": [13282, 15802] },
+            "finger1": { "itemId": 22334, "altIds": [275740, 16058] },
+            "finger2": { "itemId": 272407, "altIds": [275740, 13178] },
+            "trinket1": { "itemId": 272439, "altIds": [11832, 18371], "note": "MP5 BiS: Burst of Knowledge / Mindtap Talisman" },
+            "trinket2": { "itemId": 18470, "altIds": [18371, 19288] },
+            "main_hand": { "itemId": 13360, "enchantEffectId": 8216, "altIds": [18491, 276404], "note": "2H BiS: Glowing Brightwood Staff" },
+            "off_hand": { "itemId": 19312, "enchantEffectId": 7661, "altIds": [15805, 11928] },
+            "ranged": { "itemId": 272429, "altIds": [249396, 22398] }
+          }
+        }
+      ]
+    },
+    "priest/healer": {
+      "guideUrl": "https://www.wowhead.com/forever/guide/classes/priest/holy/bis-gear",
+      "enchantsGuideUrl": "https://www.wowhead.com/forever/guide/classes/priest/holy/enchants-consumables-pve-healer",
+      "note": "Synced from Wowhead Forever Phase 1 Holy & Discipline Priest BiS guides.",
+      "replaceExistingPresets": true,
+      "presets": [
+        {
+          "name": "Holy (Wowhead BiS)",
+          "phase": "Pre-Raid",
+          "talentName": "Holy",
+          "talents": "00500502103-33505003030121531",
+          "guideUrl": "https://www.wowhead.com/forever/guide/classes/priest/holy/bis-gear",
+          "enchantsGuideUrl": "https://www.wowhead.com/forever/guide/classes/priest/holy/enchants-consumables-pve-healer",
+          "note": "Wowhead Forever Holy Priest Phase 1 / Pre-Raid BiS (6pc Virtuous + Truefaith Vestments).",
+          "slots": {
+            "head": { "itemId": 226947, "enchantEffectId": 1510, "altIds": [260212, 14140], "note": "Throughput alt: Arcanum of Focus" },
+            "neck": { "itemId": 1443, "enchantEffectId": 8219, "altIds": [18723, 13960] },
+            "shoulder": { "itemId": 226951, "altIds": [14139, 22405] },
+            "back": { "itemId": 18510, "enchantEffectId": 1888, "altIds": [272413, 276072] },
+            "chest": { "itemId": 14154, "enchantEffectId": 1891, "altIds": [13346, 226945] },
+            "wrist": { "itemId": 226949, "enchantEffectId": 2566, "altIds": [13958, 16697] },
+            "hands": { "itemId": 226950, "enchantEffectId": 931, "altIds": [12554, 18409], "note": "Alt ench: Mystic Rugged Armor Kit" },
+            "waist": { "itemId": 272394, "altIds": [19047, 18327] },
+            "legs": { "itemId": 226946, "enchantEffectId": 1510, "altIds": [18386, 14137] },
+            "feet": { "itemId": 226952, "enchantEffectId": 8737, "altIds": [13282, 275609] },
+            "finger1": { "itemId": 16058, "altIds": [22334, 13178] },
+            "finger2": { "itemId": 272407, "altIds": [22334, 275740] },
+            "trinket1": { "itemId": 272439, "altIds": [11819, 11832] },
+            "trinket2": { "itemId": 18469, "altIds": [11819, 12930] },
+            "main_hand": { "itemId": 13360, "enchantEffectId": 8216, "altIds": [22315, 276404], "note": "2H BiS: Glowing Brightwood Staff" },
+            "off_hand": { "itemId": 15805, "enchantEffectId": 7661, "altIds": [19312, 11928] },
+            "ranged": { "itemId": 22254, "altIds": [13938, 18761] }
+          }
+        },
+        {
+          "name": "Discipline (Wowhead BiS)",
+          "phase": "Pre-Raid",
+          "talentName": "Disc",
+          "talents": "005005031330011531-335020030301",
+          "guideUrl": "https://www.wowhead.com/forever/guide/classes/priest/discipline/bis-gear",
+          "enchantsGuideUrl": "https://www.wowhead.com/forever/guide/classes/priest/discipline/enchants-consumables-pve-healer",
+          "note": "Wowhead Forever Discipline Priest Phase 1 / Pre-Raid BiS (6pc Virtuous + Truefaith Vestments).",
+          "slots": {
+            "head": { "itemId": 226947, "enchantEffectId": 1510, "altIds": [14140, 260212] },
+            "neck": { "itemId": 18723, "enchantEffectId": 8219, "altIds": [1443, 19426] },
+            "shoulder": { "itemId": 226951, "altIds": [22405, 22234] },
+            "back": { "itemId": 18510, "enchantEffectId": 1888, "altIds": [272413, 276072] },
+            "chest": { "itemId": 14154, "enchantEffectId": 1891, "altIds": [13346, 226945] },
+            "wrist": { "itemId": 226949, "enchantEffectId": 2566, "altIds": [13958, 254131] },
+            "hands": { "itemId": 226950, "enchantEffectId": 931, "altIds": [12554, 254095] },
+            "waist": { "itemId": 272394, "altIds": [226948, 18327] },
+            "legs": { "itemId": 226946, "enchantEffectId": 1510, "altIds": [11841, 18386] },
+            "feet": { "itemId": 226952, "enchantEffectId": 8737, "altIds": [13282, 15802] },
+            "finger1": { "itemId": 272407, "altIds": [13178, 275740] },
+            "finger2": { "itemId": 16058, "altIds": [13178, 275740] },
+            "trinket1": { "itemId": 18469, "altIds": [11832, 11819] },
+            "trinket2": { "itemId": 272439, "altIds": [11832, 11819] },
+            "main_hand": { "itemId": 13360, "enchantEffectId": 8216, "altIds": [18491, 276404], "note": "2H BiS: Glowing Brightwood Staff" },
+            "off_hand": { "itemId": 15805, "enchantEffectId": 7661, "altIds": [19312, 11928] },
+            "ranged": { "itemId": 22254, "altIds": [18761, 249385] }
+          }
+        }
+      ]
+    },
+    "paladin/holy": {
+      "guideUrl": "https://www.wowhead.com/forever/guide/classes/paladin/holy/bis-gear",
+      "enchantsGuideUrl": "https://www.wowhead.com/forever/guide/classes/paladin/holy/enchants-consumables-pve-healer",
+      "note": "Synced from Wowhead Forever Pre-Raid Holy Paladin BiS & Enchants guides.",
+      "replaceExistingPresets": true,
+      "presets": [
+        {
+          "name": "Pre-Raid BiS (Wowhead)",
+          "phase": "Pre-Raid",
+          "talentName": "Holy / Illumination",
+          "talents": "52320015222121251-5502003",
+          "note": "Wowhead Forever Pre-Raid BiS (2H: Hammer of the Grand Crusader; 1H/OH option: Masterwork Crimson Hammer + Lei of the Lifegiver).",
+          "slots": {
+            "head": { "itemId": 252561, "enchantEffectId": 2544, "altIds": [226981, 260212] },
+            "neck": { "itemId": 18723, "enchantEffectId": 8219, "altIds": [13960, 13141] },
+            "shoulder": { "itemId": 274247, "altIds": [272855, 15061] },
+            "back": { "itemId": 272413, "enchantEffectId": 1888, "altIds": [19530, 18389] },
+            "chest": { "itemId": 280027, "enchantEffectId": 1893, "altIds": [13346, 226984] },
+            "wrist": { "itemId": 13969, "enchantEffectId": 2566, "altIds": [18525, 16722] },
+            "hands": { "itemId": 274256, "enchantEffectId": 8492, "altIds": [273363, 226982] },
+            "waist": { "itemId": 14553, "altIds": [18327, 18391] },
+            "legs": { "itemId": 250600, "enchantEffectId": 2544, "altIds": [18386, 18682] },
+            "feet": { "itemId": 13954, "enchantEffectId": 8492, "altIds": [226983, 18507], "note": "Speed does not stack with Pursuit of Justice" },
+            "finger1": { "itemId": 22334, "altIds": [272407] },
+            "finger2": { "itemId": 16058, "altIds": [272407] },
+            "trinket1": { "itemId": 272439, "altIds": [11819, 11832] },
+            "trinket2": { "itemId": 18472, "altIds": [11819, 12930] },
+            "main_hand": { "itemId": 18717, "enchantEffectId": 8212, "altIds": [276404, 22333], "note": "1H/OH Alt: Masterwork Crimson Hammer (+Revelation) + Lei of the Lifegiver (+Wisdom)" },
+            "ranged": { "itemId": 272436, "altIds": [23201] }
+          }
+        }
+      ]
+    }
+  }
+}

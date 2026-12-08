@@ -12,7 +12,7 @@ import {
   wowheadSpellDataAttr,
   wowheadSpellUrl,
   wowheadUrl,
-} from '../constants.js?v=forever8';
+} from '../constants.js?v=forever9';
 import {
   encodeShareHash,
   evaluateRaiderAgainstPreset,
@@ -22,8 +22,8 @@ import {
   saveSelectedChar,
   state,
   toggleOwnedSlot,
-} from '../state.js?v=forever8';
-import { renderTalentViewer } from './talentViewer.js?v=forever8';
+} from '../state.js?v=forever9';
+import { renderTalentViewer } from './talentViewer.js?v=forever9';
 
 function getRecentChangedMap() {
   const map = new Map();
@@ -199,6 +199,7 @@ export function renderBisGrid(root, ctx) {
       <span>${escapeHtml(p.name)}</span>
       <span class="tab-badge">${escapeHtml(p.phase)}</span>
       ${p.origin === 'custom' ? '<span class="tag tag-custom">Custom</span>' : ''}
+      ${p.origin === 'wowhead' ? '<span class="tag tag-wowhead">Wowhead</span>' : ''}
     </button>
   `).join('');
 
@@ -229,6 +230,7 @@ export function renderBisGrid(root, ctx) {
           <span style="color:${cColor}">${escapeHtml(activeSpec.className)} — ${escapeHtml(activeSpec.specName)}</span>
           <span class="tag tag-wowsims">${escapeHtml(activeSpec.role)}</span>
           <span class="tag tag-upgrade">${escapeHtml(activePreset.phase)}</span>
+          ${activePreset.origin === 'wowhead' ? '<span class="tag tag-wowhead">Wowhead Forever BiS</span>' : ''}
         </div>
         <div class="spec-meta-row">
           ${isTalentsMode
@@ -256,6 +258,7 @@ export function renderBisGrid(root, ctx) {
           <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
           <span class="progress-text">${ownedItemsCount}/${totalEquippedSlots} ${overlayRaider ? 'BiS' : 'Gear'} · ${ownedEncCount}/${totalEncCount} Enc</span>
         </div>
+        ${(activePreset.guideUrl || activeSpec.wowheadGuideUrl) ? `<a class="btn btn-sm" href="${escapeHtml(activePreset.guideUrl || activeSpec.wowheadGuideUrl)}" target="_blank" rel="noopener">Wowhead Guide &#8599;</a>` : ''}
         <a class="btn btn-sm" href="${escapeHtml(activeSpec.wowsimsUrl)}" target="_blank" rel="noopener">Open in WoWSims &#8599;</a>
         <button class="btn btn-sm" id="shareProgressBtn" type="button">Share Progress</button>
         <button class="btn btn-sm" id="copyTsvBtn" type="button">Copy TSV</button>

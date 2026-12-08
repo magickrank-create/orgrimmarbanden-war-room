@@ -6,8 +6,8 @@ import {
   iconUrl,
   wowheadTalentDataAttr,
   wowheadTalentUrl,
-} from '../constants.js?v=forever8';
-import { encodeTalentShareHash, state } from '../state.js?v=forever8';
+} from '../constants.js?v=forever9';
+import { encodeTalentShareHash, state } from '../state.js?v=forever9';
 
 const MAX_POINTS_PLAYER = 51;
 const POINTS_PER_ROW = 5;
