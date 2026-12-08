@@ -6,8 +6,8 @@ import {
   iconUrl,
   wowheadTalentDataAttr,
   wowheadTalentUrl,
-} from '../constants.js?v=forever7';
-import { encodeTalentShareHash, state } from '../state.js?v=forever7';
+} from '../constants.js?v=forever8';
+import { encodeTalentShareHash, state } from '../state.js?v=forever8';
 
 const MAX_POINTS_PLAYER = 51;
 const POINTS_PER_ROW = 5;
@@ -185,6 +185,8 @@ export function renderTalentViewer(container, ctx, activeSpec, activePreset, ove
     state.talentDraftBaseString = initStr;
     state.talentDraftString = initStr;
     state.talentDraftLabel = builds.find((b) => b.talents === initStr)?.name || activePreset?.talentName || activePreset?.name || 'Custom';
+    const hdrLbl = document.getElementById('specTalentBuildLabel');
+    if (hdrLbl) hdrLbl.textContent = state.talentDraftLabel;
   }
 
   const trees = classData.trees;
