@@ -12,7 +12,7 @@ import {
   wowheadSpellDataAttr,
   wowheadSpellUrl,
   wowheadUrl,
-} from '../constants.js?v=forever9';
+} from '../constants.js?v=forever10';
 import {
   encodeShareHash,
   evaluateRaiderAgainstPreset,
@@ -22,8 +22,8 @@ import {
   saveSelectedChar,
   state,
   toggleOwnedSlot,
-} from '../state.js?v=forever9';
-import { renderTalentViewer } from './talentViewer.js?v=forever9';
+} from '../state.js?v=forever10';
+import { renderTalentViewer } from './talentViewer.js?v=forever10';
 
 function getRecentChangedMap() {
   const map = new Map();

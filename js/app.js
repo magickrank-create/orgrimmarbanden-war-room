@@ -11,8 +11,9 @@ import {
   sourceTagClass,
   wowheadItemDataAttr,
   wowheadUrl,
-} from './constants.js?v=forever9';
-import { exportWorkbook } from './exportXlsx.js?v=forever9';
+} from './constants.js?v=forever10';
+import { downloadAddonDumpJson, downloadAddonDumpLua } from './exportDump.js?v=forever10';
+import { exportWorkbook } from './exportXlsx.js?v=forever10';
 import {
   applyShareHashIfPresent,
   loadPersistedState,
@@ -24,13 +25,13 @@ import {
   saveSidebarCollapsed,
   state,
   subscribe,
-} from './state.js?v=forever9';
-import { renderBisGrid } from './views/bisGrid.js?v=forever9';
-import { renderBossLoot } from './views/bossLoot.js?v=forever9';
-import { renderChangelog } from './views/changelog.js?v=forever9';
-import { renderConsumables } from './views/consumables.js?v=forever9';
-import { renderGuildRoster } from './views/guildRoster.js?v=forever9';
-import { renderOverrideStudio } from './views/overrideStudio.js?v=forever9';
+} from './state.js?v=forever10';
+import { renderBisGrid } from './views/bisGrid.js?v=forever10';
+import { renderBossLoot } from './views/bossLoot.js?v=forever10';
+import { renderChangelog } from './views/changelog.js?v=forever10';
+import { renderConsumables } from './views/consumables.js?v=forever10';
+import { renderGuildRoster } from './views/guildRoster.js?v=forever10';
+import { renderOverrideStudio } from './views/overrideStudio.js?v=forever10';
 
 const appEl = document.getElementById('app');
 const viewRoot = document.getElementById('viewRoot');
@@ -39,6 +40,12 @@ const clearSearchBtn = document.getElementById('clearSearchBtn');
 const densityBtn = document.getElementById('densityBtn');
 const densityLabel = document.getElementById('densityLabel');
 const exportXlsxBtn = document.getElementById('exportXlsxBtn');
+const dumpDropdown = document.getElementById('dumpDropdown');
+const addonDumpBtn = document.getElementById('addonDumpBtn');
+const addonDumpMenu = document.getElementById('addonDumpMenu');
+const downloadDumpJsonBtn = document.getElementById('downloadDumpJsonBtn');
+const downloadDumpLuaBtn = document.getElementById('downloadDumpLuaBtn');
+const copyDumpUrlBtn = document.getElementById('copyDumpUrlBtn');
 const itemDrawer = document.getElementById('itemDrawer');
 const drawerBackdrop = document.getElementById('drawerBackdrop');
 const drawerCloseBtn = document.getElementById('drawerCloseBtn');
@@ -443,6 +450,38 @@ exportXlsxBtn.addEventListener('click', () => {
   exportWorkbook(state.data, state.changelog, toast, state.roster);
 });
 
+const closeDumpMenu = () => {
+  addonDumpMenu?.classList.add('hidden');
+  addonDumpBtn?.setAttribute('aria-expanded', 'false');
+};
+
+addonDumpBtn?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const isHidden = addonDumpMenu.classList.toggle('hidden');
+  addonDumpBtn.setAttribute('aria-expanded', String(!isHidden));
+});
+
+downloadDumpJsonBtn?.addEventListener('click', () => {
+  closeDumpMenu();
+  downloadAddonDumpJson(state.data, state.roster, toast);
+});
+
+downloadDumpLuaBtn?.addEventListener('click', () => {
+  closeDumpMenu();
+  downloadAddonDumpLua(state.data, state.roster, toast);
+});
+
+copyDumpUrlBtn?.addEventListener('click', () => {
+  closeDumpMenu();
+  const url = new URL('data/dump.json', window.location.href).href;
+  navigator.clipboard?.writeText(url);
+  toast('Live dump.json endpoint URL copied!');
+});
+
+document.addEventListener('click', (e) => {
+  if (dumpDropdown && !dumpDropdown.contains(e.target)) closeDumpMenu();
+});
+
 drawerBackdrop.addEventListener('click', closeItemDrawer);
 drawerCloseBtn.addEventListener('click', closeItemDrawer);
 
@@ -457,6 +496,7 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     globalSearch.focus();
   } else if (e.key === 'Escape') {
+    closeDumpMenu();
     closeItemDrawer();
     if (state.mobileSidebarOpen) {
       state.mobileSidebarOpen = false;

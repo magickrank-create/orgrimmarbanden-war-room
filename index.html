@@ -7,11 +7,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=forever9" />
+  <link rel="stylesheet" href="styles.css?v=forever10" />
   <script>const whTooltips = { colorLinks: false, iconizeLinks: false, renameLinks: false };</script>
   <script async src="https://wow.zamimg.com/js/tooltips.js"></script>
   <script defer src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="js/app.js?v=forever9"></script>
+  <script type="module" src="js/app.js?v=forever10"></script>
 </head>
 <body>
   <div id="app" class="app-layout">
@@ -99,6 +99,16 @@
           <button id="densityBtn" class="btn btn-ghost" type="button" title="Toggle compact spreadsheet rows">
             <span id="densityLabel">Compact</span>
           </button>
+          <div class="dropdown-wrap" id="dumpDropdown">
+            <button id="addonDumpBtn" class="btn" type="button" aria-haspopup="menu" aria-expanded="false" title="Download combined Guild Roster + BiS dump for WoW Addons">
+              <span>Addon Dump &#9662;</span>
+            </button>
+            <div id="addonDumpMenu" class="dropdown-menu hidden" role="menu">
+              <button class="dropdown-item" id="downloadDumpJsonBtn" type="button" role="menuitem">Download Dump (.json)</button>
+              <button class="dropdown-item" id="downloadDumpLuaBtn" type="button" role="menuitem">Download WoW Addon (.lua)</button>
+              <button class="dropdown-item" id="copyDumpUrlBtn" type="button" role="menuitem">Copy Live Dump URL</button>
+            </div>
+          </div>
           <button id="exportXlsxBtn" class="btn btn-primary" type="button" title="Download multi-tab Excel / Google Sheets workbook">
             <span>Export .xlsx</span>
           </button>

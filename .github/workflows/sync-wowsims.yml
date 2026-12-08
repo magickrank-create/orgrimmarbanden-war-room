@@ -12,6 +12,8 @@ on:
       - 'data/talents-data.json'
       - 'data/changelog.json'
       - 'data/previous-snapshot.json'
+      - 'data/dump.json'
+      - 'data/dump.lua'
 
 permissions:
   contents: write
@@ -41,11 +43,14 @@ jobs:
         continue-on-error: true
         run: node scripts/sync-armory.mjs
 
+      - name: Build combined addon dump (data/dump.json & data/dump.lua)
+        run: node scripts/build-dump.mjs
+
       - name: Commit updated BiS & roster snapshots if changed
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add data/bis-data.json data/talents-data.json data/changelog.json data/previous-snapshot.json data/guild-roster.json
+          git add data/bis-data.json data/talents-data.json data/changelog.json data/previous-snapshot.json data/guild-roster.json data/dump.json data/dump.lua
           if ! git diff --cached --quiet; then
             git commit -m "chore: sync BiS & Armory roster data"
             git push
