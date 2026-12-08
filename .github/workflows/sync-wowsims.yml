@@ -37,6 +37,7 @@ jobs:
         run: node scripts/sync-wowsims.mjs
 
       - name: Sync Orgrimmarbanden roster & gear from armorywowforever.com
+        continue-on-error: true
         run: node scripts/sync-armory.mjs
 
       - name: Commit updated BiS & roster snapshots if changed

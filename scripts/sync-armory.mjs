@@ -171,8 +171,65 @@ async function main() {
     }
   } catch {}
 
+  function computeReadinessForRaider(gear, targetPreset) {
+    let bisCount = 0; let altCount = 0; let trackedSlots = 0; let enchantsHave = 0; let enchantsNeeded = 0;
+    if (targetPreset?.slots) {
+      for (const [sk, tSlot] of Object.entries(targetPreset.slots)) {
+        if (!tSlot?.item) continue;
+        trackedSlots++;
+        const eq = gear?.[sk] || null;
+        const pairKey = sk === 'finger1' ? 'finger2' : sk === 'finger2' ? 'finger1' : sk === 'trinket1' ? 'trinket2' : sk === 'trinket2' ? 'trinket1' : '';
+        const eqPair = pairKey ? (gear?.[pairKey] || null) : null;
+        if (matchSlotItem(eq, tSlot.item) || matchSlotItem(eqPair, tSlot.item)) bisCount++;
+        else if (tSlot.alts?.some((a) => matchSlotItem(eq, a) || matchSlotItem(eqPair, a))) altCount++;
+        if (tSlot.enchant) {
+          enchantsNeeded++;
+          if (eq && (eq.enchantId > 0 || eq.enchantName)) enchantsHave++;
+        }
+      }
+    }
+    return { bisCount, altCount, trackedSlots, enchantsHave, enchantsNeeded };
+  }
+
   console.log(`[2/4] Fetching guild roster from ${GUILD_URL}...`);
-  const guildHtml = await fetchHtml(GUILD_URL);
+  const rosterOutPath = path.join(PROJECT_ROOT, 'data', 'guild-roster.json');
+  let guildHtml = '';
+  try {
+    guildHtml = await fetchHtml(GUILD_URL);
+  } catch (err) {
+    console.warn(`Armory unreachable from this runner (${err.message}); preserving committed data/guild-roster.json and recomputing BiS readiness.`);
+    try {
+      const existing = JSON.parse(await fs.readFile(rosterOutPath, 'utf8'));
+      existing.raiders = (existing.raiders || [])
+        .filter((r) => !ignoredAlts.has(r.name.toLowerCase()))
+        .map((r) => {
+          const pin = specPins.get(r.name.toLowerCase()) || null;
+          const specId = pin?.specId || mapSpecId(r.classKey, r.armorySpec, r.stats);
+          const sp = specsById.get(specId);
+          let pr = null;
+          if (sp?.presets?.length) {
+            if (pin?.presetId) pr = sp.presets.find((p) => p.id === pin.presetId);
+            if (!pr) pr = sp.presets.find((p) => p.phase === 'Pre-Raid') || sp.presets[0];
+          }
+          return {
+            ...r,
+            specId,
+            presetId: pr?.id || '',
+            specPinned: Boolean(pin),
+            readiness: computeReadinessForRaider(r.gear, pr),
+          };
+        });
+      existing.allMembers = (existing.allMembers || []).map((m) => ({
+        ...m,
+        ignored: ignoredAlts.has(m.name.toLowerCase()),
+      }));
+      await fs.writeFile(rosterOutPath, JSON.stringify(existing));
+      console.log(`Recomputed BiS readiness for ${existing.raiders.length} cached raiders.`);
+    } catch {
+      console.warn('No existing data/guild-roster.json found; skipping Armory sync.');
+    }
+    return;
+  }
   const re = /<a class="member" role="row" href="([^"]+)">[\s\S]*?<img[^>]+>([^<]+)<\/span>[\s\S]*?<span class="c-level" role="cell">(\d+)<\/span>\s*<span class="c-race" role="cell">([^<]+)<\/span>\s*<span class="c-class" role="cell">([^<]+)<\/span>\s*<span class="c-rank" role="cell">([^<]+)<\/span>\s*<span class="c-gs" role="cell">([^<]+)<\/span>/g;
 
   const allMembers = [];
@@ -218,22 +275,7 @@ async function main() {
         if (!targetPreset) targetPreset = targetSpec.presets.find((p) => p.phase === 'Pre-Raid') || targetSpec.presets[0];
       }
 
-      let bisCount = 0; let altCount = 0; let trackedSlots = 0; let enchantsHave = 0; let enchantsNeeded = 0;
-      if (targetPreset?.slots) {
-        for (const [sk, tSlot] of Object.entries(targetPreset.slots)) {
-          if (!tSlot?.item) continue;
-          trackedSlots++;
-          const eq = parsed.gear[sk] || null;
-          const pairKey = sk === 'finger1' ? 'finger2' : sk === 'finger2' ? 'finger1' : sk === 'trinket1' ? 'trinket2' : sk === 'trinket2' ? 'trinket1' : '';
-          const eqPair = pairKey ? (parsed.gear[pairKey] || null) : null;
-          if (matchSlotItem(eq, tSlot.item) || matchSlotItem(eqPair, tSlot.item)) bisCount++;
-          else if (tSlot.alts?.some((a) => matchSlotItem(eq, a) || matchSlotItem(eqPair, a))) altCount++;
-          if (tSlot.enchant) {
-            enchantsNeeded++;
-            if (eq && (eq.enchantId > 0 || eq.enchantName)) enchantsHave++;
-          }
-        }
-      }
+      const readiness = computeReadinessForRaider(parsed.gear, targetPreset);
 
       raiders.push({
         name: mem.name,
@@ -254,7 +296,7 @@ async function main() {
         specPinned: Boolean(pin),
         stats: parsed.stats,
         updatedText: parsed.updatedText,
-        readiness: { bisCount, altCount, trackedSlots, enchantsHave, enchantsNeeded },
+        readiness,
         gear: parsed.gear,
       });
     } catch (err) {
