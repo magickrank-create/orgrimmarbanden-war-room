@@ -6,8 +6,8 @@ import {
   iconUrl,
   wowheadTalentDataAttr,
   wowheadTalentUrl,
-} from '../constants.js?v=forever6';
-import { encodeTalentShareHash, state } from '../state.js?v=forever6';
+} from '../constants.js?v=forever7';
+import { encodeTalentShareHash, state } from '../state.js?v=forever7';
 
 const MAX_POINTS_PLAYER = 51;
 const POINTS_PER_ROW = 5;
@@ -100,15 +100,6 @@ export function canSetPoints(trees, points, treeIdx, talentIdx, newPoints) {
 function getSpecBuilds(activeSpec, activePreset) {
   const seen = new Set();
   const list = [];
-  if (activePreset?.talents) {
-    seen.add(activePreset.talents);
-    const matchedName = activeSpec.talents?.find((t) => t.talents === activePreset.talents)?.name;
-    list.push({
-      name: matchedName || `${activePreset.name}`,
-      talents: activePreset.talents,
-      split: activePreset.talentSplit || computeTalentSplit(activePreset.talents),
-    });
-  }
   for (const t of activeSpec.talents || []) {
     if (!t.talents || seen.has(t.talents)) continue;
     seen.add(t.talents);
@@ -116,6 +107,14 @@ function getSpecBuilds(activeSpec, activePreset) {
       name: t.name,
       talents: t.talents,
       split: t.split || computeTalentSplit(t.talents),
+    });
+  }
+  if (activePreset?.talents && !seen.has(activePreset.talents)) {
+    seen.add(activePreset.talents);
+    list.unshift({
+      name: activePreset.talentName || activePreset.name,
+      talents: activePreset.talents,
+      split: activePreset.talentSplit || computeTalentSplit(activePreset.talents),
     });
   }
   return list;
@@ -185,7 +184,7 @@ export function renderTalentViewer(container, ctx, activeSpec, activePreset, ove
     state.talentDraftSpecId = activeSpec.id;
     state.talentDraftBaseString = initStr;
     state.talentDraftString = initStr;
-    state.talentDraftLabel = builds.find((b) => b.talents === initStr)?.name || activePreset?.name || 'Custom';
+    state.talentDraftLabel = builds.find((b) => b.talents === initStr)?.name || activePreset?.talentName || activePreset?.name || 'Custom';
   }
 
   const trees = classData.trees;
@@ -220,7 +219,10 @@ export function renderTalentViewer(container, ctx, activeSpec, activePreset, ove
   container.innerHTML = `
     <div class="panel panel-pad talent-toolbar">
       <div class="talent-toolbar-top">
-        <div class="pill-group">${buildPillsHtml}</div>
+        <div class="pill-group">
+          <span style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-2);margin-right:4px;">Talent Presets:</span>
+          ${buildPillsHtml}
+        </div>
         <div class="talent-summary-actions">
           <span class="talent-points-pill mono" style="border-color:${cColor}55;">
             <strong style="color:${cColor};">${currentSplit}</strong>
@@ -324,7 +326,11 @@ export function renderTalentViewer(container, ctx, activeSpec, activePreset, ove
 
   const updateAndRerender = (nextStr, nextLabel = null) => {
     state.talentDraftString = nextStr;
-    if (nextLabel !== null) state.talentDraftLabel = nextLabel;
+    if (nextLabel !== null) {
+      state.talentDraftLabel = nextLabel;
+      const hdrLbl = document.getElementById('specTalentBuildLabel');
+      if (hdrLbl) hdrLbl.textContent = nextLabel || 'Custom';
+    }
     renderTalentViewer(container, ctx, activeSpec, activePreset, overlayRaider);
     window.$WowheadPower?.refreshLinks?.();
   };

@@ -12,7 +12,7 @@ import {
   wowheadSpellDataAttr,
   wowheadSpellUrl,
   wowheadUrl,
-} from '../constants.js?v=forever6';
+} from '../constants.js?v=forever7';
 import {
   encodeShareHash,
   evaluateRaiderAgainstPreset,
@@ -22,8 +22,8 @@ import {
   saveSelectedChar,
   state,
   toggleOwnedSlot,
-} from '../state.js?v=forever6';
-import { renderTalentViewer } from './talentViewer.js?v=forever6';
+} from '../state.js?v=forever7';
+import { renderTalentViewer } from './talentViewer.js?v=forever7';
 
 function getRecentChangedMap() {
   const map = new Map();
@@ -231,9 +231,12 @@ export function renderBisGrid(root, ctx) {
           <span class="tag tag-upgrade">${escapeHtml(activePreset.phase)}</span>
         </div>
         <div class="spec-meta-row">
-          <span>Preset: <strong>${escapeHtml(activePreset.name)}</strong></span>
+          ${isTalentsMode
+            ? `<span>Talent Build: <strong id="specTalentBuildLabel">${escapeHtml(state.talentDraftLabel || activePreset.talentName || 'Build')}</strong></span>`
+            : `<span>Preset: <strong>${escapeHtml(activePreset.name)}</strong></span>`
+          }
           <button class="btn btn-sm ${isTalentsMode ? 'btn-active' : ''}" id="openTalentsTabBtn" type="button" title="Open interactive 3-tree talent calculator for this spec">
-            Talents${talentsSplit ? ` (${escapeHtml(talentsSplit)})` : ''}
+            Talents: ${escapeHtml(activePreset.talentName || 'Build')}${talentsSplit ? ` (${escapeHtml(talentsSplit)})` : ''}
           </button>
           ${talentsStr ? `<button class="btn btn-sm mono" id="copyTalentsBtn" data-talents="${escapeHtml(talentsStr)}" type="button" title="Copy talent string">&#128203;</button>` : ''}
           ${activeSpec.note ? `<span style="color:#f9a8d4">${escapeHtml(activeSpec.note)}</span>` : ''}
@@ -265,7 +268,7 @@ export function renderBisGrid(root, ctx) {
           <button class="subview-btn ${!isTalentsMode ? 'active' : ''}" data-bis-subview="gear" type="button">Gear Sheet</button>
           <button class="subview-btn ${isTalentsMode ? 'active' : ''}" data-bis-subview="talents" type="button">Talent Trees</button>
         </div>
-        ${presetPills}
+        ${!isTalentsMode ? presetPills : ''}
       </div>
       <div class="pill-group">
         ${!isTalentsMode && activeSpec.presets.length > 1 ? `

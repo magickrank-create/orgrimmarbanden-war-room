@@ -1,5 +1,5 @@
-import { CLASS_COLORS, SLOT_LABELS, SLOT_ORDER, escapeHtml, iconUrl, qualityClass, sourceTagClass, wowheadItemDataAttr, wowheadUrl } from '../constants.js?v=forever6';
-import { matchArmoryItem, saveLastSpec, state, notify } from '../state.js?v=forever6';
+import { CLASS_COLORS, SLOT_LABELS, SLOT_ORDER, escapeHtml, iconUrl, qualityClass, sourceTagClass, wowheadItemDataAttr, wowheadUrl } from '../constants.js?v=forever7';
+import { matchArmoryItem, saveLastSpec, state, notify } from '../state.js?v=forever7';
 
 export function buildBossLootIndex(data, phaseFilter = 'All') {
   const byItem = new Map();
