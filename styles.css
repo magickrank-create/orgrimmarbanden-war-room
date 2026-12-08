@@ -556,3 +556,18 @@ body.density-compact .item-icon { width: 22px; height: 22px; }
   .topbar-center { order: 3; max-width: none; width: 100%; }
   .raid-pill { display: none; }
 }
+
+/* Ensure Wowhead Forever tooltips always render with an opaque dark frame */
+.wowhead-tooltip {
+  background: rgba(12, 16, 24, 0.97) !important;
+  border: 1px solid #475569 !important;
+  border-radius: 7px !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.75) !important;
+  padding: 6px 8px !important;
+  z-index: 9999 !important;
+}
+.wowhead-tooltip td,
+.wowhead-tooltip th {
+  background-image: none !important;
+  background-color: transparent !important;
+}
