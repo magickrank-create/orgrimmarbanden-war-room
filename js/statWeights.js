@@ -325,11 +325,20 @@ export function evaluateSetUpgrades(targetPreset, baselineSource, weights, mode 
     const cmp = compareItems(tSlot.item.id || 0, baseItem?.id || 0, slot, weights);
     perSlot[slot] = { ...cmp, targetItem: tSlot.item, baseItem };
     if (cmp.comparable) {
-      if (cmp.deltaOutput > 0.05) {
+      if (mode === 'preset') {
+        totalDeltaEp += cmp.deltaEp;
+        totalDeltaOutput += cmp.deltaOutput;
+        if (Math.abs(cmp.deltaOutput) > 0.05) {
+          missingCount++;
+          if (cmp.hasEffect) anyEffects = true;
+        }
+      } else if (cmp.deltaOutput > 0.05) {
         totalDeltaEp += cmp.deltaEp;
         totalDeltaOutput += cmp.deltaOutput;
         missingCount++;
         if (cmp.hasEffect) anyEffects = true;
+      }
+      if (cmp.deltaOutput > 0.05) {
         topUpgrades.push({
           slot,
           slotLabel: SLOT_LABELS[slot] || slot,
