@@ -7,6 +7,10 @@ import {
   iconUrl,
   qualityClass,
   sourceTagClass,
+  wowheadItemDataAttr,
+  wowheadSpellDataAttr,
+  wowheadSpellUrl,
+  wowheadUrl,
 } from '../constants.js';
 import {
   encodeShareHash,
@@ -30,13 +34,15 @@ function getRecentChangedMap() {
   return map;
 }
 
-function renderItemCell(item, specId, presetId, slot) {
+function renderItemCell(item, specId, presetId, slot, enchantEffectId = 0) {
   if (!item) return `<span style="color:var(--text-2)">— Empty —</span>`;
+  const whAttr = wowheadItemDataAttr(item, enchantEffectId);
+  const whHref = wowheadUrl(item.id, item.name);
   return `
     <div class="item-cell" data-inspect-slot="${escapeHtml(slot)}" data-inspect-spec="${escapeHtml(specId)}" data-inspect-preset="${escapeHtml(presetId)}">
       <img class="item-icon" src="${iconUrl(item.icon)}" alt="" loading="lazy" onerror="this.src='https://wow.zamimg.com/images/wow/icons/medium/inv_misc_questionmark.jpg'" />
       <div>
-        <div class="item-name ${qualityClass(item.quality)}">${escapeHtml(item.name)}</div>
+        <a class="item-name ${qualityClass(item.quality)}" href="${escapeHtml(whHref)}" target="_blank" rel="noopener" ${whAttr ? `data-wowhead="${escapeHtml(whAttr)}"` : ''} data-whtticon="false" data-drawer-link="1">${escapeHtml(item.name)}</a>
         <div class="item-sub">${item.ilvl ? `ilvl ${item.ilvl}` : ''}${item.ilvl && item.statsSummary ? ' · ' : ''}${escapeHtml(item.statsSummary || '')}</div>
       </div>
     </div>
@@ -47,16 +53,20 @@ function renderAltsCell(alts, specId, presetId, slot) {
   if (!alts || !alts.length) return `<span style="color:var(--text-2)">—</span>`;
   return `
     <div class="alts-stack">
-      ${alts.slice(0, 2).map((alt, i) => `
-        <div class="alt-row" data-inspect-slot="${escapeHtml(slot)}" data-inspect-spec="${escapeHtml(specId)}" data-inspect-preset="${escapeHtml(presetId)}" data-inspect-alt="${i}" title="${escapeHtml(alt.statsSummary || alt.sourceText || '')}">
-          <span class="alt-num">#${i + 1}</span>
-          <img class="item-icon item-icon-sm" src="${iconUrl(alt.icon)}" alt="" loading="lazy" onerror="this.src='https://wow.zamimg.com/images/wow/icons/medium/inv_misc_questionmark.jpg'" />
-          <div style="min-width:0;flex:1;">
-            <div class="item-name ${qualityClass(alt.quality)}" style="font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:190px;">${escapeHtml(alt.name)}</div>
-            <div class="alt-meta">${escapeHtml(alt.sourceText || 'Pre-Raid')}${alt.ilvl ? ` · ${alt.ilvl}` : ''}</div>
+      ${alts.slice(0, 2).map((alt, i) => {
+        const whAttr = wowheadItemDataAttr(alt);
+        const whHref = wowheadUrl(alt.id, alt.name);
+        return `
+          <div class="alt-row" data-inspect-slot="${escapeHtml(slot)}" data-inspect-spec="${escapeHtml(specId)}" data-inspect-preset="${escapeHtml(presetId)}" data-inspect-alt="${i}">
+            <span class="alt-num">#${i + 1}</span>
+            <img class="item-icon item-icon-sm" src="${iconUrl(alt.icon)}" alt="" loading="lazy" onerror="this.src='https://wow.zamimg.com/images/wow/icons/medium/inv_misc_questionmark.jpg'" />
+            <div style="min-width:0;flex:1;">
+              <a class="item-name ${qualityClass(alt.quality)}" style="display:block;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:190px;" href="${escapeHtml(whHref)}" target="_blank" rel="noopener" ${whAttr ? `data-wowhead="${escapeHtml(whAttr)}"` : ''} data-whtticon="false" data-drawer-link="1">${escapeHtml(alt.name)}</a>
+              <div class="alt-meta">${escapeHtml(alt.sourceText || 'Pre-Raid')}${alt.ilvl ? ` · ${alt.ilvl}` : ''}</div>
+            </div>
           </div>
-        </div>
-      `).join('')}
+        `;
+      }).join('')}
     </div>
   `;
 }
@@ -271,12 +281,12 @@ export function renderBisGrid(root, ctx) {
                   ${hasEnc ? `<button class="chk-btn chk-enc ${isEncOwned ? 'checked' : ''}" data-own-slot="${escapeHtml(slot)}" data-own-kind="enchants" type="button" title="Toggle applied enchant">${isEncOwned ? 'E' : 'e'}</button>` : ''}
                 </td>
                 <td><span class="slot-badge">${escapeHtml(SLOT_LABELS[slot])}</span></td>
-                <td>${renderItemCell(sl?.item, activeSpec.id, activePreset.id, slot)}</td>
+                <td>${renderItemCell(sl?.item, activeSpec.id, activePreset.id, slot, sl?.enchant?.effectId || 0)}</td>
                 ${state.compareMode ? `
                   <td>
                     ${cmp?.item ? `
                       <div style="display:flex;align-items:center;gap:6px;">
-                        ${renderItemCell(cmp.item, activeSpec.id, comparePreset.id, slot)}
+                        ${renderItemCell(cmp.item, activeSpec.id, comparePreset.id, slot, cmp?.enchant?.effectId || 0)}
                         ${isDifferentCompare ? '<span class="tag tag-upgrade">Diff</span>' : '<span class="tag tag-same">Same</span>'}
                       </div>
                     ` : '<span style="color:var(--text-2)">— Empty —</span>'}
@@ -284,10 +294,10 @@ export function renderBisGrid(root, ctx) {
                 ` : `<td>${renderAltsCell(sl?.alts, activeSpec.id, activePreset.id, slot)}</td>`}
                 <td>
                   ${sl?.enchant ? `
-                    <div class="enchant-pill">
+                    <a class="enchant-pill" href="${escapeHtml(wowheadSpellUrl(sl.enchant.spellId, sl.enchant.name))}" target="_blank" rel="noopener" ${wowheadSpellDataAttr(sl.enchant.spellId) ? `data-wowhead="${escapeHtml(wowheadSpellDataAttr(sl.enchant.spellId))}"` : ''} data-whtticon="false">
                       <img class="item-icon item-icon-sm" src="${iconUrl(sl.enchant.icon)}" alt="" loading="lazy" onerror="this.style.display='none'" />
                       <span>${escapeHtml(sl.enchant.name)}</span>
-                    </div>
+                    </a>
                   ` : '<span style="color:var(--text-2)">—</span>'}
                 </td>
                 <td>
@@ -331,7 +341,9 @@ function bindBisEvents(root, ctx, activeSpec, activePreset) {
   });
 
   root.querySelectorAll('[data-inspect-slot]').forEach((el) => {
-    el.addEventListener('click', () => {
+    el.addEventListener('click', (e) => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1) return;
+      if (e.target.closest('a[data-drawer-link]')) e.preventDefault();
       const altIdx = el.dataset.inspectAlt !== undefined ? Number(el.dataset.inspectAlt) : null;
       ctx.openItemDrawer(el.dataset.inspectSpec, el.dataset.inspectPreset, el.dataset.inspectSlot, altIdx);
     });

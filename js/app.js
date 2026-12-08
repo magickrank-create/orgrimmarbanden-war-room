@@ -9,6 +9,7 @@ import {
   iconUrl,
   qualityClass,
   sourceTagClass,
+  wowheadItemDataAttr,
   wowheadUrl,
 } from './constants.js';
 import { exportWorkbook } from './exportXlsx.js';
@@ -121,7 +122,7 @@ function openItemDrawer(specId, presetId, slot, altIdx = null) {
     </div>
 
     <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:4px;">
-      <a class="btn btn-primary" href="${escapeHtml(wowheadUrl(it.id, it.name))}" target="_blank" rel="noopener">Open on Wowhead Classic &#8599;</a>
+      <a class="btn btn-primary" href="${escapeHtml(wowheadUrl(it.id, it.name))}" target="_blank" rel="noopener" ${wowheadItemDataAttr(it, !isAlt ? (sl.enchant?.effectId || 0) : 0) ? `data-wowhead="${escapeHtml(wowheadItemDataAttr(it, !isAlt ? (sl.enchant?.effectId || 0) : 0))}"` : ''} data-whtticon="false">Open on Wowhead Forever &#8599;</a>
       <a class="btn" href="${escapeHtml(spec.wowsimsUrl)}" target="_blank" rel="noopener">Open ${escapeHtml(spec.specName)} Sim &#8599;</a>
     </div>
   `;
@@ -132,6 +133,7 @@ function openItemDrawer(specId, presetId, slot, altIdx = null) {
 
   itemDrawer.classList.remove('hidden');
   itemDrawer.setAttribute('aria-hidden', 'false');
+  window.$WowheadPower?.refreshLinks?.();
 }
 
 function closeItemDrawer() {
@@ -331,6 +333,7 @@ function renderActiveView() {
     case 'overrides': renderOverrideStudio(viewRoot, ctx); break;
     default: renderBisGrid(viewRoot, ctx);
   }
+  window.$WowheadPower?.refreshLinks?.();
 }
 
 async function init() {

@@ -1,4 +1,4 @@
-import { CLASS_COLORS, SLOT_LABELS, SLOT_ORDER, escapeHtml, iconUrl, qualityClass, sourceTagClass } from '../constants.js';
+import { CLASS_COLORS, SLOT_LABELS, SLOT_ORDER, escapeHtml, iconUrl, qualityClass, sourceTagClass, wowheadItemDataAttr, wowheadUrl } from '../constants.js';
 import { saveLastSpec, state, notify } from '../state.js';
 
 export function buildBossLootIndex(data, phaseFilter = 'All') {
@@ -119,7 +119,7 @@ export function renderBossLoot(root, ctx) {
                 <div class="item-cell" data-inspect-id="${e.item.id}" data-inspect-spec="${escapeHtml(e.wanters[0].specId)}" data-inspect-preset="${escapeHtml(e.wanters[0].presetId)}" data-inspect-slot="${escapeHtml(e.slot)}">
                   <img class="item-icon" src="${iconUrl(e.item.icon)}" alt="" loading="lazy" onerror="this.src='https://wow.zamimg.com/images/wow/icons/medium/inv_misc_questionmark.jpg'" />
                   <div>
-                    <div class="item-name ${qualityClass(e.item.quality)}">${escapeHtml(e.item.name)}</div>
+                    <a class="item-name ${qualityClass(e.item.quality)}" href="${escapeHtml(wowheadUrl(e.item.id, e.item.name))}" target="_blank" rel="noopener" ${wowheadItemDataAttr(e.item) ? `data-wowhead="${escapeHtml(wowheadItemDataAttr(e.item))}"` : ''} data-whtticon="false" data-drawer-link="1">${escapeHtml(e.item.name)}</a>
                     <div class="item-sub">${e.item.ilvl ? `ilvl ${e.item.ilvl}` : ''}</div>
                   </div>
                 </div>
@@ -163,7 +163,9 @@ export function renderBossLoot(root, ctx) {
     });
   });
   root.querySelectorAll('[data-inspect-slot]').forEach((el) => {
-    el.addEventListener('click', () => {
+    el.addEventListener('click', (e) => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1) return;
+      if (e.target.closest('a[data-drawer-link]')) e.preventDefault();
       ctx.openItemDrawer(el.dataset.inspectSpec, el.dataset.inspectPreset, el.dataset.inspectSlot);
     });
   });

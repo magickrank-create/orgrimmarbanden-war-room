@@ -1,4 +1,4 @@
-import { CLASS_COLORS, classIconUrl, escapeHtml, iconUrl } from '../constants.js';
+import { CLASS_COLORS, classIconUrl, escapeHtml, iconUrl, wowheadItemDataAttr, wowheadUrl } from '../constants.js';
 import { notify, saveLastSpec, state } from '../state.js';
 
 let plannerHours = 3;
@@ -30,26 +30,30 @@ function buildShoppingList(spec, hours, wipes) {
 
 function renderConsumeTile(categoryLabel, item) {
   if (!item) return '';
+  const whAttr = wowheadItemDataAttr(item);
   return `
-    <div class="consume-tile">
+    <a class="consume-tile" href="${escapeHtml(wowheadUrl(item.id, item.name))}" target="_blank" rel="noopener" ${whAttr ? `data-wowhead="${escapeHtml(whAttr)}"` : ''} data-whtticon="false" style="text-decoration:none;">
       <img class="item-icon item-icon-lg" src="${iconUrl(item.icon)}" alt="" loading="lazy" onerror="this.src='https://wow.zamimg.com/images/wow/icons/medium/inv_potion_51.jpg'" />
       <div style="min-width:0;">
         <div class="consume-cat">${escapeHtml(categoryLabel)}</div>
         <div class="consume-name">${escapeHtml(item.name)}</div>
       </div>
-    </div>
+    </a>
   `;
 }
 
 function renderMatrixCell(items) {
   const list = (Array.isArray(items) ? items : [items]).filter(Boolean);
   if (!list.length) return '<span style="color:var(--text-2)">—</span>';
-  return list.map((it) => `
-    <div style="display:flex;align-items:center;gap:6px;margin:2px 0;">
-      <img class="item-icon item-icon-sm" src="${iconUrl(it.icon)}" alt="" loading="lazy" onerror="this.src='https://wow.zamimg.com/images/wow/icons/medium/inv_potion_51.jpg'" />
-      <span style="font-size:12px;">${escapeHtml(it.name)}</span>
-    </div>
-  `).join('');
+  return list.map((it) => {
+    const whAttr = wowheadItemDataAttr(it);
+    return `
+      <a href="${escapeHtml(wowheadUrl(it.id, it.name))}" target="_blank" rel="noopener" ${whAttr ? `data-wowhead="${escapeHtml(whAttr)}"` : ''} data-whtticon="false" style="display:flex;align-items:center;gap:6px;margin:2px 0;color:var(--text-0);">
+        <img class="item-icon item-icon-sm" src="${iconUrl(it.icon)}" alt="" loading="lazy" onerror="this.src='https://wow.zamimg.com/images/wow/icons/medium/inv_potion_51.jpg'" />
+        <span style="font-size:12px;">${escapeHtml(it.name)}</span>
+      </a>
+    `;
+  }).join('');
 }
 
 export function renderConsumables(root, ctx) {

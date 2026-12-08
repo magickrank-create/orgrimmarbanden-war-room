@@ -125,8 +125,28 @@ export function sourceTagClass(sourceType) {
 }
 
 export function wowheadUrl(itemId, name) {
-  if (itemId && Number(itemId) > 0 && Number(itemId) < 100000) {
-    return `https://www.wowhead.com/classic/item=${itemId}`;
+  if (itemId && Number(itemId) > 0) {
+    return `https://www.wowhead.com/forever/item=${Number(itemId)}`;
   }
-  return `https://www.wowhead.com/classic/search?q=${encodeURIComponent(name || '')}`;
+  return `https://www.wowhead.com/forever/search?q=${encodeURIComponent(name || '')}`;
+}
+
+export function wowheadSpellUrl(spellId, name) {
+  if (spellId && Number(spellId) > 0) {
+    return `https://www.wowhead.com/forever/spell=${Number(spellId)}`;
+  }
+  return `https://www.wowhead.com/forever/search?q=${encodeURIComponent(name || '')}`;
+}
+
+export function wowheadItemDataAttr(item, enchantEffectId = 0) {
+  if (!item?.id || Number(item.id) <= 0) return '';
+  let attr = `domain=forever&dataEnv=16&lvl=60&item=${Number(item.id)}`;
+  if (item.ilvl && Number(item.ilvl) > 0) attr += `&ilvl=${Number(item.ilvl)}`;
+  if (enchantEffectId && Number(enchantEffectId) > 0) attr += `&ench=${Number(enchantEffectId)}`;
+  return attr;
+}
+
+export function wowheadSpellDataAttr(spellId) {
+  if (!spellId || Number(spellId) <= 0) return '';
+  return `domain=forever&dataEnv=16&lvl=60&spell=${Number(spellId)}`;
 }
