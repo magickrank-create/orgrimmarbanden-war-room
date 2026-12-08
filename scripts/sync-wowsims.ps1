@@ -414,6 +414,102 @@ foreach ($item in $db['items']) {
 
 Write-Host ("      Indexed {0} items, {1} enchants, {2} consumables, {3} zones." -f $itemsById.Count, $enchantsByEffectId.Count, $consumablesById.Count, $zonesById.Count)
 
+function Is-AllianceOnlyItem($item) {
+    if (-not $item) { return $false }
+    if ($item.ContainsKey('factionRestriction') -and [int]$item['factionRestriction'] -eq 1) { return $true }
+    $hasAlliSrc = $false; $hasHordeSrc = $false; $hasNeutralSrc = $false; $isPvp = $false
+    if ($item.ContainsKey('sources') -and $item['sources']) {
+        foreach ($s in $item['sources']) {
+            if ($s.ContainsKey('quest')) {
+                $f = if ($s['quest'].ContainsKey('faction')) { [int]$s['quest']['faction'] } else { 0 }
+                if ($f -eq 1) { $hasAlliSrc = $true } elseif ($f -eq 2) { $hasHordeSrc = $true } else { $hasNeutralSrc = $true }
+            } elseif ($s.ContainsKey('soldBy')) {
+                $f = if ($s['soldBy'].ContainsKey('faction')) { [int]$s['soldBy']['faction'] } else { 0 }
+                if ($f -eq 1) { $hasAlliSrc = $true } elseif ($f -eq 2) { $hasHordeSrc = $true } else { $hasNeutralSrc = $true }
+            } elseif ($s.ContainsKey('rep')) {
+                $f = if ($s['rep'].ContainsKey('factionId')) { [int]$s['rep']['factionId'] } else { 0 }
+                if ($f -eq 1) { $hasAlliSrc = $true } elseif ($f -eq 2) { $hasHordeSrc = $true } else { $hasNeutralSrc = $true }
+            } elseif ($s.ContainsKey('pvp')) {
+                $isPvp = $true
+            } elseif ($s.ContainsKey('drop') -or $s.ContainsKey('crafted')) {
+                $hasNeutralSrc = $true
+            }
+        }
+    }
+    if ($hasAlliSrc -and -not $hasHordeSrc -and -not $hasNeutralSrc) { return $true }
+    $nm = [string]$item['name']
+    if ($isPvp -and $nm -match "^(Premier\s+)?(Grand Marshal|Field Marshal|Marshal|Lieutenant Commander|Knight-Captain|Knight-Lieutenant|Knight-Champion|Knight|Sergeant Major|Master Sergeant|Corporal|Private|Highlander|Stormpike|Silverwing|Sentinel|Caretaker|Protector)'?s\b|\bInsignia of the Alliance\b") {
+        return $true
+    }
+    return $false
+}
+
+function Is-HordeTaggedItem($item) {
+    if (-not $item) { return $false }
+    if ($item.ContainsKey('factionRestriction') -and [int]$item['factionRestriction'] -eq 2) { return $true }
+    $hasAlliSrc = $false; $hasHordeSrc = $false; $isPvp = $false
+    if ($item.ContainsKey('sources') -and $item['sources']) {
+        foreach ($s in $item['sources']) {
+            if ($s.ContainsKey('quest')) {
+                $f = if ($s['quest'].ContainsKey('faction')) { [int]$s['quest']['faction'] } else { 0 }
+                if ($f -eq 1) { $hasAlliSrc = $true } elseif ($f -eq 2) { $hasHordeSrc = $true }
+            } elseif ($s.ContainsKey('soldBy')) {
+                $f = if ($s['soldBy'].ContainsKey('faction')) { [int]$s['soldBy']['faction'] } else { 0 }
+                if ($f -eq 1) { $hasAlliSrc = $true } elseif ($f -eq 2) { $hasHordeSrc = $true }
+            } elseif ($s.ContainsKey('rep')) {
+                $f = if ($s['rep'].ContainsKey('factionId')) { [int]$s['rep']['factionId'] } else { 0 }
+                if ($f -eq 1) { $hasAlliSrc = $true } elseif ($f -eq 2) { $hasHordeSrc = $true }
+            } elseif ($s.ContainsKey('pvp')) {
+                $isPvp = $true
+            }
+        }
+    }
+    if ($hasHordeSrc -and -not $hasAlliSrc) { return $true }
+    $nm = [string]$item['name']
+    if ($isPvp -and $nm -match "^(Premier\s+)?(High Warlord|Warlord|General|Lieutenant General|Champion|Centurion|Legionnaire|Blood Guard|Stone Guard|First Sergeant|Senior Sergeant|Sergeant|Grunt|Scout|Defiler|Outrider|Frostwolf|Battle Healer)'?s\b|\bInsignia of the Horde\b") {
+        return $true
+    }
+    return $false
+}
+
+function Get-ItemMirrorSig($item) {
+    if (-not $item.ContainsKey('scalingOptions') -or -not $item['scalingOptions'].ContainsKey('0')) { return '' }
+    $sc0 = $item['scalingOptions']['0']
+    if (-not $sc0.ContainsKey('stats') -or -not $sc0['stats'] -or $sc0['stats'].Count -eq 0) { return '' }
+    $parts = foreach ($k in ($sc0['stats'].Keys | Sort-Object { [int]$_ })) { "$k=$($sc0['stats'][$k])" }
+    $t  = if ($item.ContainsKey('type')) { [int]$item['type'] } else { 0 }
+    $at = if ($item.ContainsKey('armorType')) { [int]$item['armorType'] } else { 0 }
+    $wt = if ($item.ContainsKey('weaponType')) { [int]$item['weaponType'] } else { 0 }
+    $il = if ($sc0.ContainsKey('ilvl')) { [int]$sc0['ilvl'] } else { 0 }
+    return "$t|$at|$wt|$il|$($parts -join ',')"
+}
+
+$hordeBySig = @{}
+foreach ($item in $db['items']) {
+    if (Is-HordeTaggedItem $item) {
+        $sig = Get-ItemMirrorSig $item
+        if ($sig -and -not $hordeBySig.ContainsKey($sig)) { $hordeBySig[$sig] = $item }
+    }
+}
+$allianceToHordeMirror = @{}
+foreach ($item in $db['items']) {
+    if (Is-AllianceOnlyItem $item) {
+        $sig = Get-ItemMirrorSig $item
+        if ($sig -and $hordeBySig.ContainsKey($sig)) {
+            $allianceToHordeMirror[[int]$item['id']] = $hordeBySig[$sig]
+        }
+    }
+}
+$HordeMirrorOverrides = @{
+    12548 = 12544  # Magni's Will -> Thrall's Resolve (same Blackrock Depths Princess quest)
+}
+foreach ($ak in $HordeMirrorOverrides.Keys) {
+    if ($itemsById.ContainsKey($HordeMirrorOverrides[$ak]) -and -not $allianceToHordeMirror.ContainsKey($ak)) {
+        $allianceToHordeMirror[$ak] = $itemsById[$HordeMirrorOverrides[$ak]]
+    }
+}
+Write-Host ("      Mapped {0} Alliance->Horde item mirrors." -f $allianceToHordeMirror.Count)
+
 function Get-ItemIlvl($item) {
     if ($item.ContainsKey('scalingOptions') -and $item['scalingOptions'].ContainsKey('0')) {
         $s0 = $item['scalingOptions']['0']
@@ -475,12 +571,14 @@ function Resolve-ItemSource($item) {
             $q = $src['quest']
             $qName = if ($q.ContainsKey('name')) { [string]$q['name'] } else { 'Quest' }
             $zName = if ($q.ContainsKey('zoneId') -and $zonesById.ContainsKey([int]$q['zoneId'])) { $zonesById[[int]$q['zoneId']] } else { 'Quest' }
-            $score = 70
+            $qf = if ($q.ContainsKey('faction')) { [int]$q['faction'] } else { 0 }
+            $score = 70 + $(if ($qf -eq 2) { 5 } elseif ($qf -eq 1) { -5 } else { 0 })
             $candidate = @{ sourceType = 'Quest'; zoneName = $zName; bossName = $qName; sourceText = "Quest: $qName ($zName)" }
         } elseif ($src.ContainsKey('rep')) {
             $r = $src['rep']
             $fName = if ($r.ContainsKey('factionId') -and $factionsById.ContainsKey([int]$r['factionId'])) { $factionsById[[int]$r['factionId']] } else { 'Reputation' }
-            $score = 65
+            $rf = if ($r.ContainsKey('factionId')) { [int]$r['factionId'] } else { 0 }
+            $score = 65 + $(if ($rf -eq 2) { 5 } elseif ($rf -eq 1) { -5 } else { 0 })
             $candidate = @{ sourceType = 'Reputation'; zoneName = $fName; bossName = 'Quartermaster'; sourceText = "Rep: $fName" }
         } elseif ($src.ContainsKey('crafted')) {
             $c = $src['crafted']
@@ -491,7 +589,8 @@ function Resolve-ItemSource($item) {
             $sb = $src['soldBy']
             $npc = if ($sb.ContainsKey('npcName')) { [string]$sb['npcName'] } else { 'Vendor' }
             $zName = if ($sb.ContainsKey('zoneId') -and $zonesById.ContainsKey([int]$sb['zoneId'])) { $zonesById[[int]$sb['zoneId']] } else { 'Vendor' }
-            $score = 50
+            $vf = if ($sb.ContainsKey('faction')) { [int]$sb['faction'] } else { 0 }
+            $score = 50 + $(if ($vf -eq 2) { 5 } elseif ($vf -eq 1) { -5 } else { 0 })
             $candidate = @{ sourceType = 'Vendor'; zoneName = $zName; bossName = $npc; sourceText = "Vendor: $npc ($zName)" }
         }
         if ($candidate -and $score -gt $bestScore) {
@@ -665,13 +764,26 @@ function Parse-SimlGearLines([string[]]$Lines) {
         $itemObj = Resolve-ItemSlug $itemSlug
         $encObj = if ($enchantExpr) { Resolve-EnchantSlug $enchantExpr } else { $null }
         if ($itemObj) {
-            $slots[$slot] = [ordered]@{
-                item    = (Format-ResolvedItem $itemObj $suffix 'wowsims')
-                enchant = $(if ($encObj) { Format-ResolvedEnchant $encObj 'wowsims' } else { $null })
-                alts    = @()
-                note    = ''
+            $slotNote = ''; $needsSwap = $false; $origAlliName = ''
+            if (Is-AllianceOnlyItem $itemObj) {
+                $iid = [int]$itemObj['id']
+                if ($allianceToHordeMirror.ContainsKey($iid)) {
+                    $itemObj = $allianceToHordeMirror[$iid]
+                } else {
+                    $needsSwap = $true
+                    $origAlliName = [string]$itemObj['name']
+                    $slotNote = "Horde BiS swap (WoWSims listed Alliance-only $origAlliName)"
+                }
+            }
+            $slotEntry = [ordered]@{
+                item     = (Format-ResolvedItem $itemObj $suffix 'wowsims')
+                enchant  = $(if ($encObj) { Format-ResolvedEnchant $encObj 'wowsims' } else { $null })
+                alts     = @()
+                note     = $slotNote
                 lootPrio = ''
             }
+            if ($needsSwap) { $slotEntry['needsHordeSwap'] = $true }
+            $slots[$slot] = $slotEntry
         }
     }
     return $slots
@@ -697,13 +809,25 @@ function Parse-JsonGear($GearObj) {
             $eid = [int]$entry['enchant']
             if ($enchantsByEffectId.ContainsKey($eid)) { $encObj = $enchantsByEffectId[$eid] }
         }
-        $slots[$SlotNames[$i]] = [ordered]@{
+        $slotNote = ''; $needsSwap = $false
+        if (Is-AllianceOnlyItem $itemObj) {
+            $iid = [int]$itemObj['id']
+            if ($allianceToHordeMirror.ContainsKey($iid)) {
+                $itemObj = $allianceToHordeMirror[$iid]
+            } else {
+                $needsSwap = $true
+                $slotNote = "Horde BiS swap (WoWSims listed Alliance-only $([string]$itemObj['name']))"
+            }
+        }
+        $slotEntry = [ordered]@{
             item     = (Format-ResolvedItem $itemObj $suffix 'wowsims')
             enchant  = $(if ($encObj) { Format-ResolvedEnchant $encObj 'wowsims' } else { $null })
             alts     = @()
-            note     = ''
+            note     = $slotNote
             lootPrio = ''
         }
+        if ($needsSwap) { $slotEntry['needsHordeSwap'] = $true }
+        $slots[$SlotNames[$i]] = $slotEntry
     }
     return $slots
 }
@@ -1429,7 +1553,11 @@ if (Test-Path $whPath) {
                             $ws = $wp['slots'][$sk]
                             $iid = [int]$ws['itemId']
                             if (-not $itemsById.ContainsKey($iid)) { continue }
-                            $resolvedItem = Format-ResolvedItem $itemsById[$iid] $null 'wowhead'
+                            $rawWhItem = $itemsById[$iid]
+                            if (Is-AllianceOnlyItem $rawWhItem) {
+                                if ($allianceToHordeMirror.ContainsKey($iid)) { $rawWhItem = $allianceToHordeMirror[$iid] }
+                            }
+                            $resolvedItem = Format-ResolvedItem $rawWhItem $null 'wowhead'
                             $resolvedEnc = $null
                             if ($ws.ContainsKey('enchantEffectId') -and $ws['enchantEffectId']) {
                                 $eid = [int]$ws['enchantEffectId']
@@ -1442,7 +1570,12 @@ if (Test-Path $whPath) {
                                 foreach ($aid in $ws['altIds']) {
                                     $aidInt = [int]$aid
                                     if ($itemsById.ContainsKey($aidInt)) {
-                                        $afmt = Format-ResolvedItem $itemsById[$aidInt] $null 'wowhead'
+                                        $rawAlt = $itemsById[$aidInt]
+                                        if (Is-AllianceOnlyItem $rawAlt) {
+                                            if ($allianceToHordeMirror.ContainsKey($aidInt)) { $rawAlt = $allianceToHordeMirror[$aidInt] }
+                                            else { continue }
+                                        }
+                                        $afmt = Format-ResolvedItem $rawAlt $null 'wowhead'
                                         $afmt['badge'] = 'Wowhead Alt'
                                         $altsArr += $afmt
                                     }
@@ -1758,12 +1891,15 @@ foreach ($sp in $specsOut) {
             }
 
             # Priority 2: Sibling preset items for this same spec
-            if ($altsList.Count -lt 2) {
+            $wantAlts = if ($sl.Contains('needsHordeSwap') -and $sl['needsHordeSwap']) { 3 } else { 2 }
+            if ($altsList.Count -lt $wantAlts) {
                 $siblings = @($sp.presets | Where-Object { $_.id -ne $pr.id } | Sort-Object { if ($_.phase -eq $pr.phase) { 0 } elseif ($_.phase -match 'Pre-Raid') { 1 } else { 2 } })
                 foreach ($sib in $siblings) {
-                    if ($altsList.Count -ge 2) { break }
+                    if ($altsList.Count -ge $wantAlts) { break }
                     if ($sib.slots.Contains($slotKey) -and $sib.slots[$slotKey].item) {
                         $cand = $sib.slots[$slotKey].item
+                        if ($cand.id -and $itemsById.ContainsKey([int]$cand.id) -and (Is-AllianceOnlyItem $itemsById[[int]$cand.id])) { continue }
+                        if ($sib.slots[$slotKey].Contains('needsHordeSwap') -and $sib.slots[$slotKey]['needsHordeSwap']) { continue }
                         if ($isPreRaid -and $cand.sourceType -eq 'Raid') { continue }
                         if ($slotKey -eq 'main_hand' -and $bisRaw -and $cand.id -and $itemsById.ContainsKey([int]$cand.id)) {
                             $candRaw = $itemsById[[int]$cand.id]
@@ -1784,7 +1920,7 @@ foreach ($sp in $specsOut) {
             }
 
             # Priority 3: Score eligible Pre-Raid items from db.json
-            if ($altsList.Count -lt 2 -and $SlotItemTypeMap.ContainsKey($slotKey)) {
+            if ($altsList.Count -lt $wantAlts -and $SlotItemTypeMap.ContainsKey($slotKey)) {
                 $targetType = $SlotItemTypeMap[$slotKey]
                 $pool = if ($itemsByType.ContainsKey($targetType)) { $itemsByType[$targetType] } else { @() }
                 $bisHand = if ($bisRaw -and $bisRaw.ContainsKey('handType')) { [int]$bisRaw['handType'] } else { 0 }
@@ -1796,6 +1932,7 @@ foreach ($sp in $specsOut) {
                 foreach ($cand in $pool) {
                     $cNameLow = ([string]$cand['name']).ToLowerInvariant()
                     if ($seenIds.Contains($cNameLow)) { continue }
+                    if (Is-AllianceOnlyItem $cand) { continue }
                     $cPhase = if ($cand.ContainsKey('phase')) { [int]$cand['phase'] } else { 1 }
                     if ($cPhase -gt 1) { continue }
                     $cQual = if ($cand.ContainsKey('quality')) { [int]$cand['quality'] } else { 1 }
@@ -1844,9 +1981,9 @@ foreach ($sp in $specsOut) {
                     [void]$scored.Add(@{ item = $cand; score = $sc })
                 }
 
-                $top = @($scored | Sort-Object { $_.score } -Descending | Select-Object -First 4)
+                $top = @($scored | Sort-Object { $_.score } -Descending | Select-Object -First 6)
                 foreach ($pick in $top) {
-                    if ($altsList.Count -ge 2) { break }
+                    if ($altsList.Count -ge $wantAlts) { break }
                     $fmt = Format-ResolvedItem $pick.item $null 'wowsims'
                     if ($isPreRaid -and $fmt.sourceType -eq 'Raid') { continue }
                     $cn = $fmt.name.ToLowerInvariant()
@@ -1856,7 +1993,16 @@ foreach ($sp in $specsOut) {
                     [void]$seenIds.Add($cn)
                 }
             }
-            $sl.alts = @($altsList)
+            if ($sl.Contains('needsHordeSwap') -and $sl['needsHordeSwap']) {
+                $sl.Remove('needsHordeSwap')
+                if ($altsList.Count -gt 0) {
+                    $prom = [ordered]@{}
+                    foreach ($pk in $altsList[0].Keys) { if ($pk -ne 'badge') { $prom[$pk] = $altsList[0][$pk] } }
+                    $sl.item = $prom
+                    if ($altsList.Count -gt 1) { $altsList.RemoveAt(0) } else { $altsList.Clear() }
+                }
+            }
+            $sl.alts = @($altsList | Select-Object -First 2)
         }
     }
 }

@@ -373,6 +373,89 @@ async function main() {
     if (slug && !consumablesBySlug.has(slug)) consumablesBySlug.set(slug, item);
   }
 
+  function isAllianceOnlyItem(item) {
+    if (!item) return false;
+    if (Number(item.factionRestriction || 0) === 1) return true;
+    let hasAlliSrc = false; let hasHordeSrc = false; let hasNeutralSrc = false; let isPvp = false;
+    for (const s of item.sources || []) {
+      if (s.quest) {
+        const f = Number(s.quest.faction || 0);
+        if (f === 1) hasAlliSrc = true; else if (f === 2) hasHordeSrc = true; else hasNeutralSrc = true;
+      } else if (s.soldBy) {
+        const f = Number(s.soldBy.faction || 0);
+        if (f === 1) hasAlliSrc = true; else if (f === 2) hasHordeSrc = true; else hasNeutralSrc = true;
+      } else if (s.rep) {
+        const f = Number(s.rep.factionId || 0);
+        if (f === 1) hasAlliSrc = true; else if (f === 2) hasHordeSrc = true; else hasNeutralSrc = true;
+      } else if (s.pvp) {
+        isPvp = true;
+      } else if (s.drop || s.crafted) {
+        hasNeutralSrc = true;
+      }
+    }
+    if (hasAlliSrc && !hasHordeSrc && !hasNeutralSrc) return true;
+    const nm = String(item.name || '');
+    if (isPvp && (/^(Premier\s+)?(Grand Marshal|Field Marshal|Marshal|Lieutenant Commander|Knight-Captain|Knight-Lieutenant|Knight-Champion|Knight|Sergeant Major|Master Sergeant|Corporal|Private|Highlander|Stormpike|Silverwing|Sentinel|Caretaker|Protector)'?s\b|\bInsignia of the Alliance\b/i.test(nm))) {
+      return true;
+    }
+    return false;
+  }
+
+  function isHordeTaggedItem(item) {
+    if (!item) return false;
+    if (Number(item.factionRestriction || 0) === 2) return true;
+    let hasAlliSrc = false; let hasHordeSrc = false; let isPvp = false;
+    for (const s of item.sources || []) {
+      if (s.quest) {
+        const f = Number(s.quest.faction || 0);
+        if (f === 1) hasAlliSrc = true; else if (f === 2) hasHordeSrc = true;
+      } else if (s.soldBy) {
+        const f = Number(s.soldBy.faction || 0);
+        if (f === 1) hasAlliSrc = true; else if (f === 2) hasHordeSrc = true;
+      } else if (s.rep) {
+        const f = Number(s.rep.factionId || 0);
+        if (f === 1) hasAlliSrc = true; else if (f === 2) hasHordeSrc = true;
+      } else if (s.pvp) {
+        isPvp = true;
+      }
+    }
+    if (hasHordeSrc && !hasAlliSrc) return true;
+    const nm = String(item.name || '');
+    if (isPvp && (/^(Premier\s+)?(High Warlord|Warlord|General|Lieutenant General|Champion|Centurion|Legionnaire|Blood Guard|Stone Guard|First Sergeant|Senior Sergeant|Sergeant|Grunt|Scout|Defiler|Outrider|Frostwolf|Battle Healer)'?s\b|\bInsignia of the Horde\b/i.test(nm))) {
+      return true;
+    }
+    return false;
+  }
+
+  function getItemMirrorSig(item) {
+    const sc0 = item?.scalingOptions?.['0'];
+    if (!sc0?.stats || !Object.keys(sc0.stats).length) return '';
+    const parts = Object.keys(sc0.stats).sort((a, b) => Number(a) - Number(b)).map((k) => `${k}=${sc0.stats[k]}`);
+    return `${item.type || 0}|${item.armorType || 0}|${item.weaponType || 0}|${sc0.ilvl || 0}|${parts.join(',')}`;
+  }
+
+  const hordeBySig = new Map();
+  for (const item of db.items || []) {
+    if (isHordeTaggedItem(item)) {
+      const sig = getItemMirrorSig(item);
+      if (sig && !hordeBySig.has(sig)) hordeBySig.set(sig, item);
+    }
+  }
+  const allianceToHordeMirror = new Map();
+  for (const item of db.items || []) {
+    if (isAllianceOnlyItem(item)) {
+      const sig = getItemMirrorSig(item);
+      if (sig && hordeBySig.has(sig)) allianceToHordeMirror.set(Number(item.id), hordeBySig.get(sig));
+    }
+  }
+  const HORDE_MIRROR_OVERRIDES = { 12548: 12544 }; // Magni's Will -> Thrall's Resolve
+  for (const [ak, hk] of Object.entries(HORDE_MIRROR_OVERRIDES)) {
+    if (itemsById.has(hk) && !allianceToHordeMirror.has(Number(ak))) {
+      allianceToHordeMirror.set(Number(ak), itemsById.get(hk));
+    }
+  }
+  console.log(`      Mapped ${allianceToHordeMirror.size} Alliance->Horde item mirrors.`);
+
   function resolveItemSource(item) {
     if (!item?.sources?.length) {
       return { sourceType: 'Other', zoneName: 'World / Unknown', bossName: '', sourceText: 'World / Unknown' };
@@ -394,11 +477,13 @@ async function main() {
       } else if (src.quest) {
         const qName = src.quest.name || 'Quest';
         const zName = zonesById.get(Number(src.quest.zoneId)) || 'Quest';
-        score = 70;
+        const qf = Number(src.quest.faction || 0);
+        score = 70 + (qf === 2 ? 5 : qf === 1 ? -5 : 0);
         cand = { sourceType: 'Quest', zoneName: zName, bossName: qName, sourceText: `Quest: ${qName} (${zName})` };
       } else if (src.rep) {
         const fName = factionsById.get(Number(src.rep.factionId)) || 'Reputation';
-        score = 65;
+        const rf = Number(src.rep.factionId || 0);
+        score = 65 + (rf === 2 ? 5 : rf === 1 ? -5 : 0);
         cand = { sourceType: 'Reputation', zoneName: fName, bossName: 'Quartermaster', sourceText: `Rep: ${fName}` };
       } else if (src.crafted) {
         const prof = PROFESSION_MAP[Number(src.crafted.profession)] || 'Crafted';
@@ -407,7 +492,8 @@ async function main() {
       } else if (src.soldBy) {
         const npc = src.soldBy.npcName || 'Vendor';
         const zName = zonesById.get(Number(src.soldBy.zoneId)) || 'Vendor';
-        score = 50;
+        const vf = Number(src.soldBy.faction || 0);
+        score = 50 + (vf === 2 ? 5 : vf === 1 ? -5 : 0);
         cand = { sourceType: 'Vendor', zoneName: zName, bossName: npc, sourceText: `Vendor: ${npc} (${zName})` };
       }
       if (cand && score > bestScore) { best = cand; bestScore = score; }
@@ -557,13 +643,24 @@ async function main() {
         const sm = sLow.match(/^(.+)_(\d+)$/);
         suffix = (sm && randomSuffixesById.get(Number(sm[2]))) || randomSuffixesBySlug.get(sLow) || null;
       }
-      const itemObj = resolveItemSlug(itemSlug);
+      let itemObj = resolveItemSlug(itemSlug);
       const encObj = enchantExpr ? resolveEnchantSlug(enchantExpr.trim()) : null;
       if (itemObj) {
+        let slotNote = '';
+        let needsHordeSwap = false;
+        if (isAllianceOnlyItem(itemObj)) {
+          const iid = Number(itemObj.id);
+          if (allianceToHordeMirror.has(iid)) itemObj = allianceToHordeMirror.get(iid);
+          else {
+            needsHordeSwap = true;
+            slotNote = `Horde BiS swap (WoWSims listed Alliance-only ${itemObj.name})`;
+          }
+        }
         slots[slot] = {
           item: formatResolvedItem(itemObj, suffix, 'wowsims'),
           enchant: encObj ? formatResolvedEnchant(encObj, 'wowsims') : null,
-          alts: [], note: '', lootPrio: '',
+          alts: [], note: slotNote, lootPrio: '',
+          ...(needsHordeSwap ? { needsHordeSwap: true } : {}),
         };
       }
     }
@@ -577,12 +674,23 @@ async function main() {
       const entry = arr[i];
       const id = Number(entry?.id || 0);
       if (!id || !itemsById.has(id)) continue;
+      let itemObj = itemsById.get(id);
       const suffix = entry.randomSuffix ? randomSuffixesById.get(Number(entry.randomSuffix)) || null : null;
       const encObj = entry.enchant ? enchantsByEffectId.get(Number(entry.enchant)) || null : null;
+      let slotNote = '';
+      let needsHordeSwap = false;
+      if (isAllianceOnlyItem(itemObj)) {
+        if (allianceToHordeMirror.has(id)) itemObj = allianceToHordeMirror.get(id);
+        else {
+          needsHordeSwap = true;
+          slotNote = `Horde BiS swap (WoWSims listed Alliance-only ${itemObj.name})`;
+        }
+      }
       slots[SLOT_NAMES[i]] = {
-        item: formatResolvedItem(itemsById.get(id), suffix, 'wowsims'),
+        item: formatResolvedItem(itemObj, suffix, 'wowsims'),
         enchant: encObj ? formatResolvedEnchant(encObj, 'wowsims') : null,
-        alts: [], note: '', lootPrio: '',
+        alts: [], note: slotNote, lootPrio: '',
+        ...(needsHordeSwap ? { needsHordeSwap: true } : {}),
       };
     }
     return slots;
@@ -1118,14 +1226,22 @@ async function main() {
       for (const wp of whSpec.presets || []) {
         const pSlots = {};
         for (const [sk, ws] of Object.entries(wp.slots || {})) {
-          const rawItem = itemsById.get(Number(ws.itemId));
+          let rawItem = itemsById.get(Number(ws.itemId));
           if (!rawItem) continue;
+          if (isAllianceOnlyItem(rawItem) && allianceToHordeMirror.has(Number(rawItem.id))) {
+            rawItem = allianceToHordeMirror.get(Number(rawItem.id));
+          }
           const resolvedItem = formatResolvedItem(rawItem, null, 'wowhead');
           const resolvedEnc = ws.enchantEffectId && enchantsByEffectId.has(Number(ws.enchantEffectId))
             ? formatResolvedEnchant(enchantsByEffectId.get(Number(ws.enchantEffectId)), 'wowhead')
             : null;
           const altsArr = (ws.altIds || [])
-            .map((aid) => itemsById.get(Number(aid)))
+            .map((aid) => {
+              const rawA = itemsById.get(Number(aid));
+              if (!rawA) return null;
+              if (isAllianceOnlyItem(rawA)) return allianceToHordeMirror.get(Number(aid)) || null;
+              return rawA;
+            })
             .filter(Boolean)
             .map((rawAlt) => ({ ...formatResolvedItem(rawAlt, null, 'wowhead'), badge: 'Wowhead Alt' }));
           pSlots[sk] = {
@@ -1343,14 +1459,18 @@ async function main() {
         if (pSlot && pr.slots[pSlot]?.item) seen.add(pr.slots[pSlot].item.name.toLowerCase());
         altsList.forEach((a) => seen.add(a.name.toLowerCase()));
 
-        if (altsList.length < 2) {
+        const wantAlts = sl.needsHordeSwap ? 3 : 2;
+        if (altsList.length < wantAlts) {
           const sibs = specsOut.find((s) => s.id === sp.id).presets
             .filter((p) => p.id !== pr.id)
             .sort((a, b) => (a.phase === pr.phase ? 0 : 1) - (b.phase === pr.phase ? 0 : 1));
           for (const sib of sibs) {
-            if (altsList.length >= 2) break;
-            const cand = sib.slots[slotKey]?.item;
-            if (!cand || (isPreRaid && cand.sourceType === 'Raid')) continue;
+            if (altsList.length >= wantAlts) break;
+            const sibSlot = sib.slots[slotKey];
+            const cand = sibSlot?.item;
+            if (!cand || sibSlot?.needsHordeSwap) continue;
+            if (cand.id && isAllianceOnlyItem(itemsById.get(Number(cand.id)))) continue;
+            if (isPreRaid && cand.sourceType === 'Raid') continue;
             if (slotKey === 'main_hand' && bisRaw && cand.id && itemsById.has(Number(cand.id))) {
               const candRaw = itemsById.get(Number(cand.id));
               const bh = Number(bisRaw.handType || 0); const ch = Number(candRaw.handType || 0);
@@ -1364,7 +1484,7 @@ async function main() {
           }
         }
 
-        if (altsList.length < 2 && SLOT_ITEM_TYPE_MAP[slotKey]) {
+        if (altsList.length < wantAlts && SLOT_ITEM_TYPE_MAP[slotKey]) {
           const targetType = SLOT_ITEM_TYPE_MAP[slotKey];
           const pool = itemsByType.get(targetType) || [];
           const bisHand = Number(bisRaw?.handType || 0);
@@ -1376,6 +1496,7 @@ async function main() {
           for (const cand of pool) {
             const cn = String(cand.name || '').toLowerCase();
             if (seen.has(cn)) continue;
+            if (isAllianceOnlyItem(cand)) continue;
             if (Number(cand.phase ?? 1) > 1) continue;
             if (Number(cand.quality ?? 1) < 3) continue;
             if (getItemIlvl(cand) < 48 && Number(cand.reqLvl || 0) < 45) continue;
@@ -1409,8 +1530,8 @@ async function main() {
           }
 
           scored.sort((a, b) => b.sc - a.sc);
-          for (const { cand } of scored.slice(0, 4)) {
-            if (altsList.length >= 2) break;
+          for (const { cand } of scored.slice(0, 6)) {
+            if (altsList.length >= wantAlts) break;
             const fmt = formatResolvedItem(cand, null, 'wowsims');
             if (isPreRaid && fmt.sourceType === 'Raid') continue;
             const cn = fmt.name.toLowerCase();
@@ -1420,7 +1541,15 @@ async function main() {
             seen.add(cn);
           }
         }
-        sl.alts = altsList;
+        if (sl.needsHordeSwap) {
+          delete sl.needsHordeSwap;
+          if (altsList.length) {
+            const prom = { ...altsList.shift() };
+            delete prom.badge;
+            sl.item = prom;
+          }
+        }
+        sl.alts = altsList.slice(0, 2);
       }
     }
   }
