@@ -557,6 +557,20 @@ body.density-compact .item-icon { width: 22px; height: 22px; }
   .raid-pill { display: none; }
 }
 
+.kpi-strip {
+  display: flex; flex-wrap: wrap; gap: 10px;
+  margin-bottom: 12px;
+}
+.kpi-card {
+  flex: 1; min-width: 140px;
+  background: var(--bg-1); border: 1px solid var(--border); border-radius: 10px;
+  padding: 10px 14px;
+}
+.kpi-label { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-2); }
+.kpi-val { font-size: 20px; font-weight: 700; margin-top: 2px; color: var(--text-0); }
+.roster-row-clickable { cursor: pointer; }
+.tag-missing-enc { background: rgba(239, 68, 68, 0.16); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.35); }
+
 /* Ensure Wowhead Forever tooltips always render with an opaque dark frame */
 .wowhead-tooltip {
   background: rgba(12, 16, 24, 0.97) !important;

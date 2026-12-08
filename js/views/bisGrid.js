@@ -14,12 +14,14 @@ import {
 } from '../constants.js?v=forever2';
 import {
   encodeShareHash,
+  evaluateRaiderAgainstPreset,
   getPresetOwned,
   notify,
   saveLastSpec,
+  saveSelectedChar,
   state,
   toggleOwnedSlot,
-} from '../state.js?v=forever2';
+} from '../state.js?v=forever4';
 
 function getRecentChangedMap() {
   const map = new Map();
@@ -167,12 +169,21 @@ export function renderBisGrid(root, ctx) {
     return;
   }
 
+  const overlayRaider = state.selectedCharacterName && state.roster?.raiders?.length
+    ? state.roster.raiders.find((r) => r.name.toLowerCase() === state.selectedCharacterName.toLowerCase()) || null
+    : null;
+  const overlayEval = overlayRaider ? evaluateRaiderAgainstPreset(overlayRaider, activePreset) : null;
+
   const owned = getPresetOwned(activeSpec.id, activePreset.id);
   const totalEquippedSlots = SLOT_ORDER.filter((sl) => activePreset.slots?.[sl]?.item).length;
-  const ownedItemsCount = SLOT_ORDER.filter((sl) => activePreset.slots?.[sl]?.item && owned.items[sl]).length;
-  const ownedEncCount = SLOT_ORDER.filter((sl) => activePreset.slots?.[sl]?.enchant && owned.enchants[sl]).length;
+  const ownedItemsCount = overlayEval ? overlayEval.bisCount : SLOT_ORDER.filter((sl) => activePreset.slots?.[sl]?.item && owned.items[sl]).length;
+  const ownedEncCount = overlayEval ? overlayEval.enchantsHave : SLOT_ORDER.filter((sl) => activePreset.slots?.[sl]?.enchant && owned.enchants[sl]).length;
   const totalEncCount = SLOT_ORDER.filter((sl) => activePreset.slots?.[sl]?.enchant).length;
   const pct = totalEquippedSlots ? Math.round((ownedItemsCount / totalEquippedSlots) * 100) : 0;
+
+  const allRaiders = state.roster?.raiders || [];
+  const sameClassRaiders = allRaiders.filter((r) => r.classKey === activeSpec.classKey).sort((a, b) => a.name.localeCompare(b.name));
+  const otherRaiders = allRaiders.filter((r) => r.classKey !== activeSpec.classKey).sort((a, b) => a.name.localeCompare(b.name));
 
   const cColor = CLASS_COLORS[activeSpec.classKey] || '#f59e0b';
   const talentsStr = activePreset.talents || activeSpec.talents?.[0]?.talents || '';
@@ -224,9 +235,16 @@ export function renderBisGrid(root, ctx) {
       </div>
 
       <div class="spec-actions">
-        <div class="progress-wrap" title="Personal gear &amp; enchant checklist saved in your browser">
+        ${allRaiders.length ? `
+          <select id="bisCharOverlaySelect" title="Overlay an Orgrimmarbanden Armory character" style="background:var(--bg-0);border:1px solid ${overlayRaider ? 'var(--accent)' : 'var(--border)'};color:var(--text-0);border-radius:7px;padding:5px 8px;font-size:12px;">
+            <option value="">Character Overlay: Personal Checklist</option>
+            ${sameClassRaiders.length ? `<optgroup label="${escapeHtml(activeSpec.className)} Raiders">${sameClassRaiders.map((r) => `<option value="${escapeHtml(r.name)}" ${overlayRaider?.name === r.name ? 'selected' : ''}>${escapeHtml(r.name)} (GS ${r.gearscore || '—'})</option>`).join('')}</optgroup>` : ''}
+            ${otherRaiders.length ? `<optgroup label="Other Raiders">${otherRaiders.map((r) => `<option value="${escapeHtml(r.name)}" ${overlayRaider?.name === r.name ? 'selected' : ''}>${escapeHtml(r.name)} (${escapeHtml(r.className)})</option>`).join('')}</optgroup>` : ''}
+          </select>
+        ` : ''}
+        <div class="progress-wrap" title="${overlayRaider ? `Armory BiS readiness for ${escapeHtml(overlayRaider.name)}` : 'Personal gear &amp; enchant checklist saved in your browser'}">
           <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
-          <span class="progress-text">${ownedItemsCount}/${totalEquippedSlots} Gear · ${ownedEncCount}/${totalEncCount} Enc</span>
+          <span class="progress-text">${ownedItemsCount}/${totalEquippedSlots} ${overlayRaider ? 'BiS' : 'Gear'} · ${ownedEncCount}/${totalEncCount} Enc</span>
         </div>
         <a class="btn btn-sm" href="${escapeHtml(activeSpec.wowsimsUrl)}" target="_blank" rel="noopener">Open in WoWSims &#8599;</a>
         <button class="btn btn-sm" id="shareProgressBtn" type="button">Share Progress</button>
@@ -259,6 +277,7 @@ export function renderBisGrid(root, ctx) {
             <th style="text-align:center;" title="Check off owned Item (left) and Enchant (right)">Owned</th>
             <th class="sortable" data-sort="slot">Slot ${state.sortField === 'slot' ? (state.sortDir === 'asc' ? '▲' : '▼') : ''}</th>
             <th class="sortable" data-sort="ilvl">${state.compareMode ? escapeHtml(activePreset.name) : 'BiS Item'} ${state.sortField === 'ilvl' ? (state.sortDir === 'asc' ? '▲' : '▼') : ''}</th>
+            ${overlayRaider ? `<th>Equipped (${escapeHtml(overlayRaider.name)})</th>` : ''}
             ${state.compareMode ? `<th>${escapeHtml(comparePreset.name)} (${escapeHtml(comparePreset.phase)})</th>` : `<th>Pre-Raid Alternatives (#1 / #2)</th>`}
             <th>Enchant</th>
             <th class="sortable" data-sort="source">Source / Boss / Zone ${state.sortField === 'source' ? (state.sortDir === 'asc' ? '▲' : '▼') : ''}</th>
@@ -269,19 +288,38 @@ export function renderBisGrid(root, ctx) {
           ${rows.map(({ slot, sl, cmp }) => {
             const hasItem = !!sl?.item;
             const hasEnc = !!sl?.enchant;
-            const isItemOwned = !!(hasItem && owned.items[slot]);
-            const isEncOwned = !!(hasEnc && owned.enchants[slot]);
+            const eqSlot = overlayRaider?.gear?.[slot] || null;
+            const eqStatus = overlayEval?.slotStatus?.[slot] || '';
+            const isItemOwned = overlayRaider ? (eqStatus === 'bis') : !!(hasItem && owned.items[slot]);
+            const isEncOwned = overlayRaider ? !!(hasEnc && eqSlot && (eqSlot.enchantId > 0 || eqSlot.enchantName)) : !!(hasEnc && owned.enchants[slot]);
             const diff = recentDiffs.get(`${activeSpec.id}|${activePreset.name}|${slot}`);
             const isDifferentCompare = state.compareMode && (sl?.item?.name || '') !== (cmp?.item?.name || '');
 
             return `
               <tr class="${isItemOwned ? 'row-owned' : ''} ${diff ? 'row-diff-changed' : ''}">
                 <td class="check-cell">
-                  ${hasItem ? `<button class="chk-btn ${isItemOwned ? 'checked' : ''}" data-own-slot="${escapeHtml(slot)}" data-own-kind="items" type="button" title="Toggle owned item">${isItemOwned ? '✓' : '·'}</button>` : '<span style="color:var(--text-2)">—</span>'}
-                  ${hasEnc ? `<button class="chk-btn chk-enc ${isEncOwned ? 'checked' : ''}" data-own-slot="${escapeHtml(slot)}" data-own-kind="enchants" type="button" title="Toggle applied enchant">${isEncOwned ? 'E' : 'e'}</button>` : ''}
+                  ${hasItem ? `<button class="chk-btn ${isItemOwned ? 'checked' : ''}" data-own-slot="${escapeHtml(slot)}" data-own-kind="items" type="button" title="${overlayRaider ? 'From Armory gear' : 'Toggle owned item'}">${isItemOwned ? '✓' : '·'}</button>` : '<span style="color:var(--text-2)">—</span>'}
+                  ${hasEnc ? `<button class="chk-btn chk-enc ${isEncOwned ? 'checked' : ''}" data-own-slot="${escapeHtml(slot)}" data-own-kind="enchants" type="button" title="${overlayRaider ? 'From Armory enchant' : 'Toggle applied enchant'}">${isEncOwned ? 'E' : 'e'}</button>` : ''}
                 </td>
                 <td><span class="slot-badge">${escapeHtml(SLOT_LABELS[slot])}</span></td>
                 <td>${renderItemCell(sl?.item, activeSpec.id, activePreset.id, slot, sl?.enchant?.effectId || 0)}</td>
+                ${overlayRaider ? `
+                  <td>
+                    ${eqSlot ? `
+                      <div class="item-cell">
+                        <img class="item-icon" src="${iconUrl(eqSlot.icon)}" alt="" loading="lazy" onerror="this.src='https://wow.zamimg.com/images/wow/icons/medium/inv_misc_questionmark.jpg'" />
+                        <div>
+                          <a class="item-name ${qualityClass(eqSlot.quality)}" href="${escapeHtml(wowheadUrl(eqSlot.id, eqSlot.name))}" target="_blank" rel="noopener" ${wowheadItemDataAttr(eqSlot, eqSlot.enchantId) ? `data-wowhead="${escapeHtml(wowheadItemDataAttr(eqSlot, eqSlot.enchantId))}"` : ''} data-whtticon="false">${escapeHtml(eqSlot.name)}</a>
+                          <div class="item-sub">
+                            ${eqStatus === 'bis' ? '<span style="color:#4ade80;font-weight:700;">BiS ✓</span>' : eqStatus === 'alt' ? '<span style="color:#7dd3fc;font-weight:600;">Alt</span>' : '<span style="color:#fcd34d;">Upgrade</span>'}
+                            ${eqSlot.ilvl ? ` · ilvl ${eqSlot.ilvl}` : ''}
+                            ${eqSlot.enchantName ? ` · <span style="color:#4ade80">${escapeHtml(eqSlot.enchantName)}</span>` : ''}
+                          </div>
+                        </div>
+                      </div>
+                    ` : '<span style="color:var(--text-2)">— Empty —</span>'}
+                  </td>
+                ` : ''}
                 ${state.compareMode ? `
                   <td>
                     ${cmp?.item ? `
@@ -380,6 +418,11 @@ function bindBisEvents(root, ctx, activeSpec, activePreset) {
     });
   });
 
+  root.querySelector('#bisCharOverlaySelect')?.addEventListener('change', (e) => {
+    state.selectedCharacterName = e.target.value;
+    saveSelectedChar();
+    notify();
+  });
   root.querySelector('#toggleAllSpecsBtn')?.addEventListener('click', () => { state.allSpecsOverview = true; notify(); });
   root.querySelector('#exitAllSpecsBtn')?.addEventListener('click', () => { state.allSpecsOverview = false; notify(); });
   root.querySelector('#resetSortBtn')?.addEventListener('click', () => { state.sortField = 'default'; state.sortDir = 'asc'; notify(); });

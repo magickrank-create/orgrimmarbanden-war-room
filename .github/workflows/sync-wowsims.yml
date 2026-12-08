@@ -36,16 +36,19 @@ jobs:
       - name: Sync latest presets & database from wowsims/forever
         run: node scripts/sync-wowsims.mjs
 
-      - name: Commit updated BiS snapshot if changed
+      - name: Sync Orgrimmarbanden roster & gear from armorywowforever.com
+        run: node scripts/sync-armory.mjs
+
+      - name: Commit updated BiS & roster snapshots if changed
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add data/bis-data.json data/changelog.json data/previous-snapshot.json
+          git add data/bis-data.json data/changelog.json data/previous-snapshot.json data/guild-roster.json
           if ! git diff --cached --quiet; then
-            git commit -m "chore: sync BiS data from wowsims/forever"
+            git commit -m "chore: sync BiS & Armory roster data"
             git push
           else
-            echo "No BiS changes since last sync."
+            echo "No BiS or roster changes since last sync."
           fi
 
       - name: Upload GitHub Pages artifact

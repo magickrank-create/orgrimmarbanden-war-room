@@ -1,5 +1,5 @@
-import { SLOT_LABELS, escapeHtml } from '../constants.js?v=forever2';
-import { state } from '../state.js?v=forever2';
+import { SLOT_LABELS, escapeHtml } from '../constants.js?v=forever4';
+import { state } from '../state.js?v=forever4';
 
 export function renderChangelog(root) {
   const log = state.changelog || { entries: [], recentCommits: [] };

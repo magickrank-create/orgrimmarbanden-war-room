@@ -7,11 +7,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=forever3" />
+  <link rel="stylesheet" href="styles.css?v=forever4" />
   <script>const whTooltips = { colorLinks: false, iconizeLinks: false, renameLinks: false };</script>
   <script async src="https://wow.zamimg.com/js/tooltips.js"></script>
   <script defer src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="js/app.js?v=forever2"></script>
+  <script type="module" src="js/app.js?v=forever4"></script>
 </head>
 <body>
   <div id="app" class="app-layout">
@@ -45,6 +45,11 @@
           <button class="nav-item" data-view="bossLoot" type="button" title="Boss Loot Matrix">
             <svg class="nav-svg" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 2l2.4 4.9 5.4.8-3.9 3.8.9 5.4L10 14.3 5.2 16.9l.9-5.4L2.2 7.7l5.4-.8L10 2z"/></svg>
             <span class="nav-label">Boss Loot Matrix</span>
+          </button>
+          <button class="nav-item" data-view="roster" type="button" title="Guild Roster & Armory Readiness">
+            <svg class="nav-svg" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M7 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm6-1a2.5 2.5 0 1 0 0-5M2 17c0-2.5 2.2-4 5-4s5 1.5 5 4m1.5-3.8c2 .3 3.5 1.6 3.5 3.8"/></svg>
+            <span class="nav-label">Guild Roster</span>
+            <span class="nav-badge" id="tabBadgeRoster">—</span>
           </button>
           <button class="nav-item" data-view="changelog" type="button" title="WoWSims Meta Changelog">
             <svg class="nav-svg" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 10a6 6 0 1 1 1.8 4.3M4 6v4h4"/><path d="M10 7v3l2 1.5"/></svg>

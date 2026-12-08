@@ -1,5 +1,5 @@
-import { CLASS_COLORS, SLOT_LABELS, SLOT_ORDER, escapeHtml, iconUrl, qualityClass, sourceTagClass, wowheadItemDataAttr, wowheadUrl } from '../constants.js?v=forever2';
-import { saveLastSpec, state, notify } from '../state.js?v=forever2';
+import { CLASS_COLORS, SLOT_LABELS, SLOT_ORDER, escapeHtml, iconUrl, qualityClass, sourceTagClass, wowheadItemDataAttr, wowheadUrl } from '../constants.js?v=forever4';
+import { matchArmoryItem, saveLastSpec, state, notify } from '../state.js?v=forever4';
 
 export function buildBossLootIndex(data, phaseFilter = 'All') {
   const byItem = new Map();
@@ -50,6 +50,28 @@ export function renderBossLoot(root, ctx) {
   const entries = buildBossLootIndex(state.data, state.bossFilterPhase);
   const zones = ['All', ...new Set(entries.map((e) => e.zoneName))].sort((a, b) => (a === 'All' ? -1 : b === 'All' ? 1 : a.localeCompare(b)));
 
+  // Index raiders per specId+presetId who do NOT already own each item
+  const raiders = state.roster?.raiders || [];
+  function getGuildNeeders(entry) {
+    if (!raiders.length) return [];
+    const needers = [];
+    const seen = new Set();
+    for (const w of entry.wanters) {
+      for (const r of raiders) {
+        if (seen.has(r.name)) continue;
+        if (r.specId !== w.specId) continue;
+        if (r.presetId && r.presetId !== w.presetId) continue;
+        const eq = r.gear?.[entry.slot];
+        const pairSlot = entry.slot === 'finger1' ? 'finger2' : entry.slot === 'finger2' ? 'finger1' : entry.slot === 'trinket1' ? 'trinket2' : entry.slot === 'trinket2' ? 'trinket1' : '';
+        const eqPair = pairSlot ? r.gear?.[pairSlot] : null;
+        if (matchArmoryItem(eq, entry.item) || matchArmoryItem(eqPair, entry.item)) continue;
+        seen.add(r.name);
+        needers.push(r);
+      }
+    }
+    return needers;
+  }
+
   const q = state.searchQuery.trim().toLowerCase();
   const filtered = entries.filter((e) => {
     if (state.bossFilterZoneType !== 'All') {
@@ -62,7 +84,8 @@ export function renderBossLoot(root, ctx) {
     if (state.bossFilterZone !== 'All' && e.zoneName !== state.bossFilterZone) return false;
     if (!q) return true;
     const wanterText = e.wanters.map((w) => `${w.className} ${w.specName} ${w.presetName}`).join(' ');
-    return `${e.item.name} ${e.zoneName} ${e.bossName} ${e.item.sourceText} ${wanterText}`.toLowerCase().includes(q);
+    const neederText = getGuildNeeders(e).map((r) => r.name).join(' ');
+    return `${e.item.name} ${e.zoneName} ${e.bossName} ${e.item.sourceText} ${wanterText} ${neederText}`.toLowerCase().includes(q);
   });
 
   const maxRows = 250;
@@ -94,7 +117,7 @@ export function renderBossLoot(root, ctx) {
         </div>
       </div>
       <div style="color:var(--text-2);font-size:12px;">
-        Showing <strong>${shown.length}</strong> of <strong>${filtered.length}</strong> unique BiS drops sorted by contention ("Who Needs This?"). Click any spec badge to open its sheet.
+        Showing <strong>${shown.length}</strong> of <strong>${filtered.length}</strong> unique BiS drops sorted by contention ("Who Needs This?"). Click any spec or guild raider badge to inspect.
       </div>
     </div>
 
@@ -108,10 +131,13 @@ export function renderBossLoot(root, ctx) {
             <th>Slot</th>
             <th style="text-align:center;">Demand</th>
             <th>Specs That Want This</th>
+            ${raiders.length ? '<th>Orgrimmarbanden Raiders Missing</th>' : ''}
           </tr>
         </thead>
         <tbody>
-          ${shown.map((e) => `
+          ${shown.map((e) => {
+            const needers = getGuildNeeders(e);
+            return `
             <tr>
               <td><span class="tag ${sourceTagClass(e.zoneType)}">${escapeHtml(e.zoneType)}</span> <strong style="margin-left:4px;">${escapeHtml(e.zoneName)}</strong></td>
               <td>${escapeHtml(e.bossName || e.item.sourceText || '—')}</td>
@@ -137,8 +163,18 @@ export function renderBossLoot(root, ctx) {
                   `;
                 }).join('')}
               </td>
+              ${raiders.length ? `
+                <td>
+                  ${needers.length ? needers.slice(0, 8).map((r) => {
+                    const col = CLASS_COLORS[r.classKey] || '#cbd5e1';
+                    return `<span class="spec-chip" data-jump-raider="${escapeHtml(r.name)}" style="color:${col};border-color:${col}44;">${escapeHtml(r.name)}</span>`;
+                  }).join('') + (needers.length > 8 ? `<span class="tag tag-wowsims">+${needers.length - 8} more</span>` : '')
+                    : '<span style="color:var(--text-2);font-size:11.5px;">All covered / none</span>'}
+                </td>
+              ` : ''}
             </tr>
-          `).join('')}
+          `;
+          }).join('')}
         </tbody>
       </table>
     </div>
@@ -159,6 +195,13 @@ export function renderBossLoot(root, ctx) {
       state.selectedPresetId = el.dataset.jumpPreset;
       state.view = 'bis';
       saveLastSpec();
+      notify();
+    });
+  });
+  root.querySelectorAll('[data-jump-raider]').forEach((el) => {
+    el.addEventListener('click', () => {
+      state.rosterDetailName = el.dataset.jumpRaider;
+      state.view = 'roster';
       notify();
     });
   });

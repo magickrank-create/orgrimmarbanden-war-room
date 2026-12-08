@@ -4,6 +4,10 @@
     "raidLaunchDate": "2026-12-09",
     "announcement": "Phase 1 Raids (Barrow Deeps 10m, Hyjal Summit 20m, Onyxia's Lair 40m) open Dec 9. Data auto-syncs from wowsims/forever with guild overrides layered on top."
   },
+  "rosterOverrides": {
+    "ignoredAlts": [],
+    "specPins": {}
+  },
   "specOverrides": {
     "druid/restoration": {
       "label": "Restoration Druid",

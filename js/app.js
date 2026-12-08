@@ -11,24 +11,26 @@ import {
   sourceTagClass,
   wowheadItemDataAttr,
   wowheadUrl,
-} from './constants.js?v=forever2';
-import { exportWorkbook } from './exportXlsx.js?v=forever2';
+} from './constants.js?v=forever4';
+import { exportWorkbook } from './exportXlsx.js?v=forever4';
 import {
   applyShareHashIfPresent,
   loadPersistedState,
   notify,
   rebuildMergedData,
+  rebuildMergedRoster,
   saveDensity,
   saveLastSpec,
   saveSidebarCollapsed,
   state,
   subscribe,
-} from './state.js?v=forever2';
-import { renderBisGrid } from './views/bisGrid.js?v=forever2';
-import { renderBossLoot } from './views/bossLoot.js?v=forever2';
-import { renderChangelog } from './views/changelog.js?v=forever2';
-import { renderConsumables } from './views/consumables.js?v=forever2';
-import { renderOverrideStudio } from './views/overrideStudio.js?v=forever2';
+} from './state.js?v=forever4';
+import { renderBisGrid } from './views/bisGrid.js?v=forever4';
+import { renderBossLoot } from './views/bossLoot.js?v=forever4';
+import { renderChangelog } from './views/changelog.js?v=forever4';
+import { renderConsumables } from './views/consumables.js?v=forever4';
+import { renderGuildRoster } from './views/guildRoster.js?v=forever4';
+import { renderOverrideStudio } from './views/overrideStudio.js?v=forever4';
 
 const appEl = document.getElementById('app');
 const viewRoot = document.getElementById('viewRoot');
@@ -281,6 +283,8 @@ function renderHeaderMeta() {
   syncBadge.innerHTML = `<a href="${escapeHtml(data.commit?.url || '#')}" target="_blank" rel="noopener">wowsims@${escapeHtml(data.commit?.short || '—')}</a> · Live`;
 
   document.getElementById('tabBadgeSpecs').textContent = String(data.stats?.presetCount || data.specs.length);
+  const rosterBadge = document.getElementById('tabBadgeRoster');
+  if (rosterBadge) rosterBadge.textContent = String(state.roster?.raiders?.length || '—');
   const latestChanges = state.changelog?.entries?.[0]?.changes?.length || 0;
   document.getElementById('tabBadgeChanges').textContent = String(latestChanges);
 
@@ -289,6 +293,7 @@ function renderHeaderMeta() {
     bis: activeSpec ? `${activeSpec.className} › ${activeSpec.specName}` : 'BiS Lists',
     consumables: activeSpec ? `Consumables › ${activeSpec.className} ${activeSpec.specName}` : 'Consumables & Prep',
     bossLoot: 'Boss Loot Matrix ("Who Needs This?")',
+    roster: state.rosterDetailName ? `Guild Roster › ${state.rosterDetailName}` : 'Orgrimmarbanden Guild Roster (55+)',
     changelog: 'WoWSims Meta Changelog',
     overrides: 'Officer Mode › Guild Overrides',
   };
@@ -329,6 +334,7 @@ function renderActiveView() {
     case 'bis': renderBisGrid(viewRoot, ctx); break;
     case 'consumables': renderConsumables(viewRoot, ctx); break;
     case 'bossLoot': renderBossLoot(viewRoot, ctx); break;
+    case 'roster': renderGuildRoster(viewRoot, ctx); break;
     case 'changelog': renderChangelog(viewRoot, ctx); break;
     case 'overrides': renderOverrideStudio(viewRoot, ctx); break;
     default: renderBisGrid(viewRoot, ctx);
@@ -342,14 +348,17 @@ async function init() {
   applySidebarState();
 
   try {
-    const [bisRes, logRes] = await Promise.all([
+    const [bisRes, logRes, rosterRes] = await Promise.all([
       fetch('data/bis-data.json', { cache: 'no-store' }),
       fetch('data/changelog.json', { cache: 'no-store' }),
+      fetch('data/guild-roster.json', { cache: 'no-store' }).catch(() => null),
     ]);
     if (!bisRes.ok) throw new Error(`Failed to load data/bis-data.json (${bisRes.status})`);
     state.rawData = await bisRes.json();
     state.changelog = logRes.ok ? await logRes.json() : { entries: [], recentCommits: [] };
+    state.rawRoster = rosterRes && rosterRes.ok ? await rosterRes.json() : null;
     rebuildMergedData();
+    rebuildMergedRoster();
     applyShareHashIfPresent();
     renderHeaderMeta();
     renderActiveView();
@@ -424,7 +433,7 @@ densityBtn.addEventListener('click', () => {
 });
 
 exportXlsxBtn.addEventListener('click', () => {
-  exportWorkbook(state.data, state.changelog, toast);
+  exportWorkbook(state.data, state.changelog, toast, state.roster);
 });
 
 drawerBackdrop.addEventListener('click', closeItemDrawer);

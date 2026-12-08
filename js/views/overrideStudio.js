@@ -1,5 +1,5 @@
-import { SLOT_LABELS, SLOT_ORDER, escapeHtml } from '../constants.js?v=forever2';
-import { notify, saveGhConfig, saveLocalOverrides, state } from '../state.js?v=forever2';
+import { SLOT_LABELS, SLOT_ORDER, escapeHtml } from '../constants.js?v=forever4';
+import { notify, saveGhConfig, saveLocalOverrides, saveRosterOverrides, state } from '../state.js?v=forever4';
 
 let studioSpecId = '';
 let studioPresetName = '';
@@ -9,9 +9,18 @@ let publishStatus = null; // { kind: 'ok'|'err'|'busy', html: string }
 function buildMergedOverridesPayload(baseOverrides) {
   const merged = structuredClone(baseOverrides || {
     meta: state.rawData?.meta || { guildName: "OrgrimmarBanden's War Room", raidLaunchDate: '2026-12-09', announcement: '' },
+    rosterOverrides: { ignoredAlts: [], specPins: {} },
     specOverrides: {},
   });
   if (!merged.specOverrides) merged.specOverrides = {};
+  if (!merged.rosterOverrides) merged.rosterOverrides = { ignoredAlts: [], specPins: {} };
+
+  const igSet = new Set([...(merged.rosterOverrides.ignoredAlts || []), ...(state.localRosterOverrides?.ignoredAlts || [])]);
+  merged.rosterOverrides.ignoredAlts = [...igSet];
+  merged.rosterOverrides.specPins = {
+    ...(merged.rosterOverrides.specPins || {}),
+    ...(state.localRosterOverrides?.specPins || {}),
+  };
 
   for (const [specId, presets] of Object.entries(state.localOverrides || {})) {
     if (!merged.specOverrides[specId]) merged.specOverrides[specId] = { presets: {} };
@@ -201,6 +210,44 @@ export function renderOverrideStudio(root, ctx) {
     </div>
 
     <div class="panel panel-pad">
+      <h3 style="margin:0 0 8px;font-size:14px;">3. Guild Roster: Ignore Alts &amp; Pin Raid Specs</h3>
+      <div class="grid-2" style="margin-bottom:0;">
+        <div>
+          <div class="field" style="margin-bottom:8px;">
+            <label for="ovIgnoredAltsInput">Ignored Alts (comma-separated character names)</label>
+            <div style="display:flex;gap:6px;">
+              <input id="ovIgnoredAltsInput" type="text" value="${escapeHtml((state.localRosterOverrides?.ignoredAlts || []).join(', '))}" placeholder="e.g. Bankalt, Levelalt" style="flex:1;" />
+              <button class="btn btn-sm btn-primary" id="ovSaveAltsBtn" type="button">Apply</button>
+            </div>
+          </div>
+          <div style="color:var(--text-2);font-size:11.5px;">Ignored alts are hidden from active Guild Roster averages and Boss Loot demand.</div>
+        </div>
+        <div>
+          <div class="form-row" style="margin-bottom:6px;">
+            <div class="field" style="flex:1;">
+              <label for="ovPinCharSelect">Pin Raider's Official Spec</label>
+              <select id="ovPinCharSelect">
+                ${(state.roster?.raiders || []).map((r) => `<option value="${escapeHtml(r.name)}">${escapeHtml(r.name)} (${escapeHtml(r.className)})</option>`).join('') || '<option value="">No raiders synced</option>'}
+              </select>
+            </div>
+            <div class="field" style="flex:1;">
+              <label for="ovPinSpecSelect">Pinned WoWSims Spec</label>
+              <select id="ovPinSpecSelect">
+                ${specs.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.className)} — ${escapeHtml(s.specName)}</option>`).join('')}
+              </select>
+            </div>
+            <button class="btn btn-sm btn-primary" id="ovPinSpecBtn" type="button">Pin Spec</button>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:4px;">
+            ${Object.entries(state.localRosterOverrides?.specPins || {}).map(([name, pin]) => `
+              <span class="spec-chip">${escapeHtml(name)} &rarr; ${escapeHtml(pin.specId)} <button type="button" data-unpin-char="${escapeHtml(name)}" style="background:none;border:none;color:var(--red);cursor:pointer;padding:0 2px;">&times;</button></span>
+            `).join('') || '<span style="color:var(--text-2);font-size:11.5px;">No spec pins yet. Use this if a raider logged out in PvP/farming spec.</span>'}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel panel-pad">
       <h3 style="margin:0 0 10px;font-size:14px;">Edit Slots — ${escapeHtml(spec.className)} ${escapeHtml(spec.specName)} (${escapeHtml(studioPresetName)})</h3>
       <div class="sheet-wrap">
         <table class="sheet">
@@ -327,10 +374,39 @@ export function renderOverrideStudio(root, ctx) {
     ctx.toast('Downloaded overrides.json!');
   });
 
+  root.querySelector('#ovSaveAltsBtn')?.addEventListener('click', () => {
+    const raw = root.querySelector('#ovIgnoredAltsInput')?.value || '';
+    state.localRosterOverrides.ignoredAlts = raw.split(',').map((s) => s.trim()).filter(Boolean);
+    saveRosterOverrides();
+    notify();
+    ctx.toast('Updated ignored alts list!');
+  });
+
+  root.querySelector('#ovPinSpecBtn')?.addEventListener('click', () => {
+    const charName = root.querySelector('#ovPinCharSelect')?.value;
+    const specId = root.querySelector('#ovPinSpecSelect')?.value;
+    if (!charName || !specId) return;
+    if (!state.localRosterOverrides.specPins) state.localRosterOverrides.specPins = {};
+    state.localRosterOverrides.specPins[charName] = { specId };
+    saveRosterOverrides();
+    notify();
+    ctx.toast(`Pinned ${charName} to ${specId}!`);
+  });
+
+  root.querySelectorAll('[data-unpin-char]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      delete state.localRosterOverrides.specPins[btn.dataset.unpinChar];
+      saveRosterOverrides();
+      notify();
+    });
+  });
+
   root.querySelector('#ovResetBtn')?.addEventListener('click', () => {
     state.localOverrides = {};
+    state.localRosterOverrides = { ignoredAlts: [], specPins: {} };
     publishStatus = null;
     saveLocalOverrides();
+    saveRosterOverrides();
     notify();
     ctx.toast('Cleared local override drafts.');
   });

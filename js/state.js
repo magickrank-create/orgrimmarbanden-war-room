@@ -1,9 +1,11 @@
-import { SLOT_ORDER } from './constants.js?v=forever2';
+import { SLOT_ORDER } from './constants.js?v=forever4';
 
 const STORAGE_OWNED = 'wowforever_bis_owned_v1';
 const STORAGE_DENSITY = 'wowforever_bis_density_v1';
 const STORAGE_OVERRIDES = 'wowforever_bis_local_overrides_v1';
+const STORAGE_ROSTER_OVERRIDES = 'wowforever_bis_roster_overrides_v1';
 const STORAGE_LAST_SPEC = 'wowforever_bis_last_spec_v1';
+const STORAGE_LAST_CHAR = 'wowforever_bis_last_char_v1';
 const STORAGE_SIDEBAR_COLLAPSED = 'wowforever_bis_sidebar_collapsed_v1';
 const STORAGE_GH_CONFIG = 'wowforever_bis_gh_officer_v1';
 
@@ -11,10 +13,19 @@ export const state = {
   rawData: null,
   data: null,
   changelog: null,
+  rawRoster: null,
+  roster: null,
   view: 'bis',
   roleFilter: 'All',
   selectedSpecId: '',
   selectedPresetId: '',
+  selectedCharacterName: '',
+  rosterDetailName: '',
+  rosterScope: '55plus', // '55plus' | '60only' | 'all'
+  rosterClassFilter: 'All',
+  rosterRankFilter: 'All',
+  rosterSortField: 'gearscore',
+  rosterSortDir: 'desc',
   collapsedClasses: new Set(),
   sidebarCollapsed: false,
   mobileSidebarOpen: false,
@@ -26,6 +37,7 @@ export const state = {
   compact: false,
   owned: {},
   localOverrides: {},
+  localRosterOverrides: { ignoredAlts: [], specPins: {} },
   ghConfig: { repo: '', branch: 'main', token: '' },
   bossFilterZoneType: 'All',
   bossFilterZone: 'All',
@@ -41,6 +53,10 @@ export function notify() { listeners.forEach((fn) => fn(state)); }
 export function loadPersistedState() {
   try { state.owned = JSON.parse(localStorage.getItem(STORAGE_OWNED) || '{}') || {}; } catch { state.owned = {}; }
   try { state.localOverrides = JSON.parse(localStorage.getItem(STORAGE_OVERRIDES) || '{}') || {}; } catch { state.localOverrides = {}; }
+  try {
+    const ro = JSON.parse(localStorage.getItem(STORAGE_ROSTER_OVERRIDES) || '{}') || {};
+    state.localRosterOverrides = { ignoredAlts: Array.isArray(ro.ignoredAlts) ? ro.ignoredAlts : [], specPins: ro.specPins || {} };
+  } catch { state.localRosterOverrides = { ignoredAlts: [], specPins: {} }; }
   try { state.ghConfig = { repo: '', branch: 'main', token: '', ...(JSON.parse(localStorage.getItem(STORAGE_GH_CONFIG) || '{}') || {}) }; } catch {}
   try { state.compact = localStorage.getItem(STORAGE_DENSITY) === '1'; } catch {}
   try { state.sidebarCollapsed = localStorage.getItem(STORAGE_SIDEBAR_COLLAPSED) === '1'; } catch {}
@@ -48,6 +64,19 @@ export function loadPersistedState() {
     const savedSpec = localStorage.getItem(STORAGE_LAST_SPEC);
     if (savedSpec) state.selectedSpecId = savedSpec;
   } catch {}
+  try {
+    const savedChar = localStorage.getItem(STORAGE_LAST_CHAR);
+    if (savedChar) state.selectedCharacterName = savedChar;
+  } catch {}
+}
+
+export function saveSelectedChar() {
+  try { localStorage.setItem(STORAGE_LAST_CHAR, state.selectedCharacterName || ''); } catch {}
+}
+
+export function saveRosterOverrides() {
+  try { localStorage.setItem(STORAGE_ROSTER_OVERRIDES, JSON.stringify(state.localRosterOverrides)); } catch {}
+  rebuildMergedRoster();
 }
 
 export function saveOwned() {
@@ -149,6 +178,107 @@ export function rebuildMergedData() {
     }
   }
   state.data = cloned;
+}
+
+export function matchArmoryItem(eq, target) {
+  if (!eq || !target) return false;
+  if (eq.id > 0 && target.id > 0 && Number(eq.id) === Number(target.id)) return true;
+  if (eq.name && target.name && eq.name.toLowerCase() === target.name.toLowerCase()) return true;
+  return false;
+}
+
+export function evaluateRaiderAgainstPreset(raider, preset) {
+  const slotStatus = {};
+  let bisCount = 0;
+  let altCount = 0;
+  let trackedSlots = 0;
+  let enchantsHave = 0;
+  let enchantsNeeded = 0;
+
+  if (!raider || !preset?.slots) {
+    return { slotStatus, bisCount, altCount, trackedSlots, enchantsHave, enchantsNeeded };
+  }
+
+  const gear = raider.gear || {};
+  for (const sk of SLOT_ORDER) {
+    const tSlot = preset.slots[sk];
+    if (!tSlot?.item) continue;
+    trackedSlots++;
+    const eq = gear[sk] || null;
+    const pairKey = sk === 'finger1' ? 'finger2' : sk === 'finger2' ? 'finger1' : sk === 'trinket1' ? 'trinket2' : sk === 'trinket2' ? 'trinket1' : '';
+    const eqPair = pairKey ? (gear[pairKey] || null) : null;
+
+    if (matchArmoryItem(eq, tSlot.item) || matchArmoryItem(eqPair, tSlot.item)) {
+      slotStatus[sk] = 'bis';
+      bisCount++;
+    } else if (tSlot.alts?.some((a) => matchArmoryItem(eq, a) || matchArmoryItem(eqPair, a))) {
+      slotStatus[sk] = 'alt';
+      altCount++;
+    } else {
+      slotStatus[sk] = 'upgrade';
+    }
+
+    if (tSlot.enchant) {
+      enchantsNeeded++;
+      if (eq && (eq.enchantId > 0 || eq.enchantName)) enchantsHave++;
+    }
+  }
+
+  return { slotStatus, bisCount, altCount, trackedSlots, enchantsHave, enchantsNeeded };
+}
+
+export function rebuildMergedRoster() {
+  if (!state.rawRoster) return;
+  const cloned = structuredClone(state.rawRoster);
+  const ignoredSet = new Set((state.localRosterOverrides?.ignoredAlts || []).map((n) => String(n).trim().toLowerCase()).filter(Boolean));
+  const pins = state.localRosterOverrides?.specPins || {};
+  const specsById = new Map((state.data?.specs || []).map((s) => [s.id, s]));
+
+  if (ignoredSet.size) {
+    cloned.raiders = (cloned.raiders || []).filter((r) => !ignoredSet.has(r.name.toLowerCase()));
+    cloned.allMembers = (cloned.allMembers || []).map((m) => (
+      ignoredSet.has(m.name.toLowerCase()) ? { ...m, ignored: true } : m
+    ));
+  }
+
+  for (const raider of cloned.raiders || []) {
+    const pin = pins[raider.name] || pins[raider.name.toLowerCase()];
+    if (pin?.specId) {
+      raider.specId = pin.specId;
+      raider.specPinned = true;
+      if (pin.presetId) raider.presetId = pin.presetId;
+    }
+    const sp = specsById.get(raider.specId);
+    const pr = sp?.presets?.find((p) => p.id === raider.presetId)
+      || sp?.presets?.find((p) => p.phase === 'Pre-Raid')
+      || sp?.presets?.[0];
+    if (pr) {
+      raider.presetId = pr.id;
+      const ev = evaluateRaiderAgainstPreset(raider, pr);
+      raider.readiness = {
+        bisCount: ev.bisCount,
+        altCount: ev.altCount,
+        trackedSlots: ev.trackedSlots,
+        enchantsHave: ev.enchantsHave,
+        enchantsNeeded: ev.enchantsNeeded,
+      };
+    }
+  }
+
+  const gsVals = cloned.raiders.map((r) => r.gearscore).filter((x) => x > 0);
+  const ilvlVals = cloned.raiders.map((r) => r.avgIlvl).filter((x) => x > 0);
+  const eHave = cloned.raiders.reduce((a, r) => a + (r.readiness?.enchantsHave || 0), 0);
+  const eNeed = cloned.raiders.reduce((a, r) => a + (r.readiness?.enchantsNeeded || 0), 0);
+  cloned.summary = {
+    ...(cloned.summary || {}),
+    level60Count: cloned.raiders.filter((r) => r.level === 60).length,
+    scannedCount: cloned.raiders.length,
+    avgGearscore: gsVals.length ? Math.round(gsVals.reduce((a, b) => a + b, 0) / gsVals.length) : 0,
+    avgIlvl: ilvlVals.length ? Math.round((ilvlVals.reduce((a, b) => a + b, 0) / ilvlVals.length) * 10) / 10 : 0,
+    avgEnchantPct: eNeed ? Math.round((eHave / eNeed) * 100) : 0,
+  };
+
+  state.roster = cloned;
 }
 
 export function encodeShareHash(specId, presetId) {

@@ -1,5 +1,5 @@
-import { CONSUME_COLUMNS, SLOT_LABELS, SLOT_ORDER } from './constants.js?v=forever2';
-import { buildBossLootIndex } from './views/bossLoot.js?v=forever2';
+import { CONSUME_COLUMNS, SLOT_LABELS, SLOT_ORDER } from './constants.js?v=forever4';
+import { buildBossLootIndex } from './views/bossLoot.js?v=forever4';
 
 function csvEscape(v) {
   const s = String(v ?? '');
@@ -15,7 +15,7 @@ function downloadBlob(filename, content, mime) {
   URL.revokeObjectURL(a.href);
 }
 
-export function exportWorkbook(data, changelog, toast) {
+export function exportWorkbook(data, changelog, toast, roster = null) {
   if (!data?.specs?.length) return;
 
   const bisRows = [['Class', 'Spec', 'Role', 'Preset', 'Phase', 'Slot', 'BiS Item', 'iLvl', 'Alt #1', 'Alt #2', 'Enchant', 'Source Type', 'Source / Boss / Zone', 'Loot Prio', 'Notes', 'Origin']];
@@ -95,6 +95,17 @@ export function exportWorkbook(data, changelog, toast) {
       ['Boss Loot Cross-Ref', lootRows],
       ['WoWSims Changelog', logRows],
     ];
+    if (roster?.raiders?.length) {
+      const rosterRows = [['Name', 'Level', 'Race', 'Class', 'Armory Spec', 'Mapped Spec', 'Rank', 'GearScore', 'Avg iLvl', 'BiS Count', 'Alt Count', 'Tracked Slots', 'Enchants Have', 'Enchants Needed', 'Armory URL']];
+      for (const r of roster.raiders) {
+        rosterRows.push([
+          r.name, r.level, r.race, r.className, r.armorySpec || '', r.specId || '', r.rank,
+          r.gearscore || '', r.avgIlvl || '', r.readiness?.bisCount ?? '', r.readiness?.altCount ?? '',
+          r.readiness?.trackedSlots ?? '', r.readiness?.enchantsHave ?? '', r.readiness?.enchantsNeeded ?? '', r.armoryUrl,
+        ]);
+      }
+      sheets.push(['Guild Roster (55+)', rosterRows]);
+    }
     for (const [name, rows] of sheets) {
       const ws = window.XLSX.utils.aoa_to_sheet(rows);
       ws['!autofilter'] = { ref: `A1:${window.XLSX.utils.encode_col(rows[0].length - 1)}${rows.length}` };
