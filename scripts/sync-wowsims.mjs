@@ -1,0 +1,932 @@
+#!/usr/bin/env node
+/**
+ * Zero-dependency Node 20+ ESM mirror of scripts/sync-wowsims.ps1.
+ * Syncs WoW Forever BiS presets, items, enchants, and consumables from github.com/wowsims/forever,
+ * merges data/overrides.json, and writes data/bis-data.json, data/changelog.json, and data/previous-snapshot.json.
+ */
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PROJECT_ROOT = path.resolve(__dirname, '..');
+const RAW_BASE = 'https://raw.githubusercontent.com/wowsims/forever/master/';
+const HEADERS = { 'User-Agent': 'wow-forever-bis-sync' };
+
+const SLOT_NAMES = [
+  'head', 'neck', 'shoulder', 'back', 'chest', 'wrist', 'hands', 'waist',
+  'legs', 'feet', 'finger1', 'finger2', 'trinket1', 'trinket2',
+  'main_hand', 'off_hand', 'ranged',
+];
+
+const PROFESSION_MAP = {
+  1: 'Alchemy', 2: 'Blacksmithing', 3: 'Enchanting', 4: 'Engineering',
+  5: 'Herbalism', 6: 'Inscription', 8: 'Leatherworking', 9: 'Mining',
+  10: 'Skinning', 11: 'Tailoring',
+};
+
+const STAT_LABELS = {
+  0: 'Str', 1: 'Agi', 2: 'Sta', 3: 'Int', 4: 'Heal', 5: 'SP',
+  6: 'Arcane SP', 7: 'Fire SP', 8: 'Frost SP', 9: 'Holy SP',
+  10: 'Nature SP', 11: 'Shadow SP', 12: 'Spell Pen', 13: 'Spi',
+  14: 'AP', 15: 'RAP', 16: 'Feral AP', 17: 'Hit', 18: 'Crit',
+  19: 'Haste', 20: 'ArP', 21: 'Exp', 22: 'Def', 23: 'Block%',
+  24: 'Block Val', 25: 'Dodge', 26: 'Parry', 27: 'Armor', 28: 'Bonus Armor',
+  29: 'HP', 30: 'Mana', 31: 'MP5',
+};
+
+const RAID_ZONE_NAMES = new Set([
+  'Barrow Deeps', 'Hyjal Summit', "Onyxia's Lair", 'Molten Core',
+  'Blackwing Lair', "Zul'Gurub", "Ruins of Ahn'Qiraj", "Temple of Ahn'Qiraj",
+  'Naxxramas', 'Karazhan Crypts', 'Karazhan',
+]);
+
+const SPEC_CATALOG = {
+  'druid/balance':       { classKey: 'druid',   className: 'Druid',   specName: 'Balance',      role: 'Ranged DPS' },
+  'druid/feralbear':     { classKey: 'druid',   className: 'Druid',   specName: 'Feral (Tank)', role: 'Tank' },
+  'druid/feralcat':      { classKey: 'druid',   className: 'Druid',   specName: 'Feral (Cat)',  role: 'Melee DPS' },
+  'druid/restoration':   { classKey: 'druid',   className: 'Druid',   specName: 'Restoration',  role: 'Healer' },
+  'hunter/dps':          { classKey: 'hunter',  className: 'Hunter',  specName: 'Hunter DPS',   role: 'Ranged DPS' },
+  'mage/dps':            { classKey: 'mage',    className: 'Mage',    specName: 'Mage DPS',     role: 'Ranged DPS' },
+  'paladin/holy':        { classKey: 'paladin', className: 'Paladin', specName: 'Holy',         role: 'Healer' },
+  'paladin/protection':  { classKey: 'paladin', className: 'Paladin', specName: 'Protection',   role: 'Tank' },
+  'paladin/retribution': { classKey: 'paladin', className: 'Paladin', specName: 'Retribution',  role: 'Melee DPS' },
+  'priest/dps':          { classKey: 'priest',  className: 'Priest',  specName: 'Shadow',       role: 'Ranged DPS' },
+  'priest/healer':       { classKey: 'priest',  className: 'Priest',  specName: 'Holy / Disc',  role: 'Healer' },
+  'rogue/dps':           { classKey: 'rogue',   className: 'Rogue',   specName: 'Rogue DPS',    role: 'Melee DPS' },
+  'shaman/elemental':    { classKey: 'shaman',  className: 'Shaman',  specName: 'Elemental',    role: 'Ranged DPS' },
+  'shaman/enhancement':  { classKey: 'shaman',  className: 'Shaman',  specName: 'Enhancement',  role: 'Melee DPS' },
+  'shaman/restoration':  { classKey: 'shaman',  className: 'Shaman',  specName: 'Restoration',  role: 'Healer' },
+  'warlock/dps':         { classKey: 'warlock', className: 'Warlock', specName: 'Warlock DPS',  role: 'Ranged DPS' },
+  'warrior/dps':         { classKey: 'warrior', className: 'Warrior', specName: 'Fury / Arms',  role: 'Melee DPS' },
+  'warrior/protection':  { classKey: 'warrior', className: 'Warrior', specName: 'Protection',   role: 'Tank' },
+};
+
+const SLOT_ITEM_TYPE_MAP = {
+  head: 1, neck: 2, shoulder: 3, back: 4, chest: 5, wrist: 6,
+  hands: 7, waist: 8, legs: 9, feet: 10, finger1: 11, finger2: 11,
+  trinket1: 12, trinket2: 12, main_hand: 13, off_hand: 13, ranged: 14,
+};
+const ARMOR_SLOT_ITEM_TYPES = new Set([1, 3, 5, 6, 7, 8, 9, 10]);
+
+const SPEC_ELIGIBILITY = {
+  'druid/balance':       { classId: 11, armor: [1, 2],       weapons: [2, 4, 5, 8],       ranged: [6],          weights: { 3: 1.2, 5: 1.0, 6: 0.4, 10: 0.6, 17: 10, 18: 8, 19: 6, 13: 0.3, 31: 0.5, 12: 0.4, 2: 0.1 } },
+  'druid/feralbear':     { classId: 11, armor: [2],          weapons: [4, 6, 8],          ranged: [6],          weights: { 1: 2.2, 2: 2.4, 0: 1.2, 28: 0.4, 27: 0.15, 22: 2.2, 25: 2.5, 17: 4.0, 21: 4.0, 14: 0.6, 18: 1.5, dps: 4.0 } },
+  'druid/feralcat':      { classId: 11, armor: [2],          weapons: [4, 6, 8],          ranged: [6],          weights: { 0: 2.2, 1: 2.0, 14: 1.0, 16: 1.0, 17: 8.0, 18: 7.5, 19: 5.0, 20: 0.6, 21: 7.0, dps: 8.0 } },
+  'druid/restoration':   { classId: 11, armor: [1, 2],       weapons: [2, 4, 5, 8],       ranged: [6],          weights: { 4: 1.0, 3: 0.8, 13: 0.7, 31: 1.4, 18: 4.0, 19: 4.0, 2: 0.1 } },
+  'hunter/dps':          { classId: 3,  armor: [2, 3],       weapons: [1, 2, 3, 6, 8, 9], ranged: [1, 2, 3],    weights: { 1: 2.4, 15: 1.0, 14: 0.8, 17: 9.0, 18: 8.0, 19: 5.5, 20: 0.5, 3: 0.4, 31: 0.4, dps: 9.0 } },
+  'mage/dps':            { classId: 8,  armor: [1],          weapons: [2, 5, 8, 9],       ranged: [5],          weights: { 5: 1.0, 7: 0.7, 8: 0.7, 6: 0.5, 3: 0.9, 17: 10, 18: 8.5, 19: 7.0, 12: 0.4, 13: 0.2 } },
+  'paladin/holy':        { classId: 2,  armor: [1, 2, 3, 4], weapons: [1, 4, 5, 7, 8, 9], ranged: [7],          weights: { 4: 1.0, 3: 0.9, 31: 1.3, 18: 5.5, 19: 4.5, 13: 0.3, 2: 0.1 } },
+  'paladin/protection':  { classId: 2,  armor: [4],          weapons: [1, 4, 7, 9],       ranged: [7],          weights: { 2: 2.2, 0: 1.3, 1: 1.0, 22: 2.5, 25: 2.5, 26: 2.5, 23: 2.0, 24: 1.2, 27: 0.1, 28: 0.3, 5: 0.8, 9: 0.8, 17: 5.0, 21: 5.0, dps: 6.0 } },
+  'paladin/retribution': { classId: 2,  armor: [2, 3, 4],    weapons: [1, 4, 6, 9],       ranged: [7],          weights: { 0: 2.2, 1: 1.7, 14: 1.0, 5: 0.7, 9: 0.7, 17: 8.0, 18: 7.5, 19: 5.5, 21: 6.5, 20: 0.4, dps: 12.0 } },
+  'priest/dps':          { classId: 5,  armor: [1],          weapons: [2, 4, 5, 8],       ranged: [5],          weights: { 5: 1.0, 11: 0.95, 3: 0.8, 13: 0.4, 17: 10, 18: 6.5, 19: 6.5, 31: 0.5, 12: 0.3 } },
+  'priest/healer':       { classId: 5,  armor: [1],          weapons: [2, 4, 5, 8],       ranged: [5],          weights: { 4: 1.0, 3: 0.8, 13: 0.75, 31: 1.3, 18: 4.5, 19: 4.5, 2: 0.1 } },
+  'rogue/dps':           { classId: 4,  armor: [2],          weapons: [2, 3, 4, 9],       ranged: [1, 2, 3, 4], weights: { 1: 2.2, 0: 1.1, 14: 1.0, 17: 8.5, 18: 7.5, 19: 6.0, 21: 8.0, 20: 0.5, dps: 11.0 } },
+  'shaman/elemental':    { classId: 7,  armor: [1, 2, 3],    weapons: [1, 2, 3, 4, 5, 7, 8], ranged: [8],       weights: { 5: 1.0, 10: 0.85, 7: 0.4, 3: 0.9, 17: 10, 18: 8.5, 19: 7.0, 31: 0.4, 12: 0.4 } },
+  'shaman/enhancement':  { classId: 7,  armor: [2, 3],       weapons: [1, 2, 3, 4, 8],    ranged: [8],          weights: { 0: 2.0, 1: 1.8, 14: 1.0, 5: 0.6, 17: 8.0, 18: 7.5, 19: 6.0, 21: 6.5, 3: 0.4, dps: 11.0 } },
+  'shaman/restoration':  { classId: 7,  armor: [1, 2, 3],    weapons: [1, 2, 4, 5, 7, 8], ranged: [8],          weights: { 4: 1.0, 3: 0.85, 31: 1.4, 18: 4.5, 19: 5.0, 13: 0.4, 2: 0.1 } },
+  'warlock/dps':         { classId: 9,  armor: [1],          weapons: [2, 5, 8, 9],       ranged: [5],          weights: { 5: 1.0, 11: 0.85, 7: 0.7, 3: 0.8, 17: 10, 18: 8.0, 19: 6.5, 12: 0.4, 2: 0.2 } },
+  'warrior/dps':         { classId: 1,  armor: [2, 3, 4],    weapons: [1, 2, 3, 4, 6, 8, 9], ranged: [1, 2, 3, 4], weights: { 0: 2.2, 1: 1.7, 14: 1.0, 17: 8.5, 18: 7.5, 19: 6.0, 21: 7.5, 20: 0.45, dps: 12.5 } },
+  'warrior/protection':  { classId: 1,  armor: [4],          weapons: [1, 2, 4, 7, 9],    ranged: [1, 2, 3, 4], weights: { 2: 2.4, 0: 1.3, 1: 1.2, 22: 2.6, 25: 2.5, 26: 2.5, 23: 2.2, 24: 1.4, 27: 0.12, 28: 0.35, 17: 5.0, 21: 5.5, 14: 0.5, dps: 5.0 } },
+};
+
+async function fetchText(url) {
+  const res = await fetch(url, { headers: HEADERS });
+  if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
+  return res.text();
+}
+
+async function fetchJson(url) {
+  return JSON.parse(await fetchText(url));
+}
+
+function toSlug(name) {
+  if (!name) return '';
+  return String(name)
+    .toLowerCase()
+    .replace(/['’]/g, '')
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+}
+
+function toTitleLabel(raw) {
+  const clean = raw
+    .replace(/\.(gear|build)\.(siml|json)$/i, '')
+    .replace(/\.(siml|json)$/i, '')
+    .replace(/_/g, ' ')
+    .replace(/([a-z])([A-Z])/g, '$1 $2');
+  const map = {
+    prebis: 'Pre-BiS', preraid: 'Pre-Raid', p1: 'Phase 1', bis: 'BiS',
+    '2h': '2H', bm: 'BM', mm: 'MM', sv: 'SV', sm: 'SM',
+    aff: 'Affliction', destro: 'Destro', demo: 'Demo',
+  };
+  return clean
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => map[w.toLowerCase()] || (w[0].toUpperCase() + w.slice(1)))
+    .join(' ');
+}
+
+function getItemIlvl(item) {
+  return Number(item?.scalingOptions?.['0']?.ilvl || 0);
+}
+
+function getItemStatsSummary(item) {
+  const parts = [];
+  const s0 = item?.scalingOptions?.['0'];
+  if (s0?.unroundedDps > 0) parts.push(`${Number(s0.unroundedDps).toFixed(1)} DPS`);
+  if (s0?.stats) {
+    for (const [k, v] of Object.entries(s0.stats)) {
+      if (v && STAT_LABELS[k]) parts.push(`+${v} ${STAT_LABELS[k]}`);
+    }
+  }
+  if (item?.itemEffects?.[0]?.buffName) {
+    const bn = String(item.itemEffects[0].buffName).replace(/\s*\(\d+\)$/, '');
+    if (bn) parts.push(`Effect: ${bn}`);
+  }
+  return parts.slice(0, 6).join(' | ');
+}
+
+async function main() {
+  console.log('[1/5] Fetching commit & tree from github.com/wowsims/forever...');
+  const [commitInfo, treeInfo] = await Promise.all([
+    fetchJson('https://api.github.com/repos/wowsims/forever/commits/master'),
+    fetchJson('https://api.github.com/repos/wowsims/forever/git/trees/master?recursive=1'),
+  ]);
+
+  const commitSha = commitInfo.sha;
+  const commitDate = commitInfo.commit.committer.date;
+  const commitMsg = String(commitInfo.commit.message).split('\n')[0];
+  const commitUrl = commitInfo.html_url;
+
+  console.log('[2/5] Downloading db.json & consumables_auto_gen.ts...');
+  const [db, consumablesTsRaw] = await Promise.all([
+    fetchJson(`${RAW_BASE}assets/database/db.json`),
+    fetchText(`${RAW_BASE}ui/features/settings/model/consumables_auto_gen.ts`),
+  ]);
+
+  const consumableConstToId = new Map();
+  for (const m of consumablesTsRaw.matchAll(/export const (\w+)\s*=\s*\{\s*id:\s*(\d+)\s*\}/g)) {
+    consumableConstToId.set(m[1], Number(m[2]));
+  }
+
+  const zonesById = new Map((db.zones || []).map((z) => [Number(z.id), z.name]));
+  const npcsById = new Map((db.npcs || []).map((n) => [Number(n.id), n]));
+  const factionsById = new Map((db.factions || []).map((f) => [Number(f.id), f.name]));
+  const randomSuffixesById = new Map();
+  const randomSuffixesBySlug = new Map();
+  for (const rs of db.randomSuffixes || []) {
+    randomSuffixesById.set(Number(rs.id), rs);
+    const slug = toSlug(rs.name);
+    if (slug && !randomSuffixesBySlug.has(slug)) randomSuffixesBySlug.set(slug, rs);
+  }
+
+  const itemIconsById = new Map();
+  const itemIconsByName = new Map();
+  for (const ii of db.itemIcons || []) {
+    if (ii.icon) {
+      itemIconsById.set(Number(ii.id), ii.icon);
+      const iname = String(ii.name || '').toLowerCase();
+      if (iname && !itemIconsByName.has(iname)) itemIconsByName.set(iname, ii.icon);
+    }
+  }
+
+  const itemsById = new Map();
+  const itemsBySlug = new Map();
+  const itemsByName = new Map();
+  const itemsByType = new Map();
+  for (const item of db.items || []) {
+    const id = Number(item.id);
+    itemsById.set(id, item);
+    if (item.type > 0) {
+      if (!itemsByType.has(item.type)) itemsByType.set(item.type, []);
+      itemsByType.get(item.type).push(item);
+    }
+    if (item.icon && !itemIconsById.has(id)) itemIconsById.set(id, item.icon);
+    const slug = toSlug(item.name);
+    if (slug) {
+      if (!itemsBySlug.has(slug)) itemsBySlug.set(slug, []);
+      itemsBySlug.get(slug).push(item);
+    }
+    const lower = String(item.name || '').toLowerCase();
+    if (lower && !itemsByName.has(lower)) itemsByName.set(lower, item);
+  }
+
+  const enchantsByEffectId = new Map();
+  const enchantsBySlug = new Map();
+  const enchantsByName = new Map();
+  for (const enc of db.enchants || []) {
+    const eid = Number(enc.effectId);
+    enchantsByEffectId.set(eid, enc);
+    const slug = toSlug(enc.name);
+    for (const c of [slug, slug.replace(/^enchant_/, '')]) {
+      if (c) {
+        if (!enchantsBySlug.has(c)) enchantsBySlug.set(c, []);
+        enchantsBySlug.get(c).push(enc);
+      }
+    }
+    const lower = String(enc.name || '').toLowerCase();
+    if (lower && !enchantsByName.has(lower)) enchantsByName.set(lower, enc);
+  }
+
+  const consumablesById = new Map();
+  const consumablesBySlug = new Map();
+  const consumablesByName = new Map();
+  for (const c of db.consumables || []) {
+    consumablesById.set(Number(c.id), c);
+    const slug = toSlug(c.name);
+    if (slug && !consumablesBySlug.has(slug)) consumablesBySlug.set(slug, c);
+    const lower = String(c.name || '').toLowerCase();
+    if (lower && !consumablesByName.has(lower)) consumablesByName.set(lower, c);
+  }
+  for (const item of db.items || []) {
+    const slug = toSlug(item.name);
+    if (slug && !consumablesBySlug.has(slug)) consumablesBySlug.set(slug, item);
+  }
+
+  function resolveItemSource(item) {
+    if (!item?.sources?.length) {
+      return { sourceType: 'Other', zoneName: 'World / Unknown', bossName: '', sourceText: 'World / Unknown' };
+    }
+    let best = null;
+    let bestScore = -1;
+    for (const src of item.sources) {
+      let cand = null;
+      let score = 0;
+      if (src.drop) {
+        const d = src.drop;
+        const zName = zonesById.get(Number(d.zoneId)) || '';
+        const npcName = npcsById.get(Number(d.npcId))?.name || d.otherName || '';
+        const isRaid = RAID_ZONE_NAMES.has(zName);
+        score = isRaid ? 100 : zName ? 80 : 40;
+        const sType = isRaid ? 'Raid' : zName ? 'Dungeon' : 'World Drop';
+        const txt = zName && npcName ? `${zName} - ${npcName}` : (zName || npcName || 'World Drop');
+        cand = { sourceType: sType, zoneName: zName || 'World Drop', bossName: npcName, sourceText: txt };
+      } else if (src.quest) {
+        const qName = src.quest.name || 'Quest';
+        const zName = zonesById.get(Number(src.quest.zoneId)) || 'Quest';
+        score = 70;
+        cand = { sourceType: 'Quest', zoneName: zName, bossName: qName, sourceText: `Quest: ${qName} (${zName})` };
+      } else if (src.rep) {
+        const fName = factionsById.get(Number(src.rep.factionId)) || 'Reputation';
+        score = 65;
+        cand = { sourceType: 'Reputation', zoneName: fName, bossName: 'Quartermaster', sourceText: `Rep: ${fName}` };
+      } else if (src.crafted) {
+        const prof = PROFESSION_MAP[Number(src.crafted.profession)] || 'Crafted';
+        score = 60;
+        cand = { sourceType: 'Crafted', zoneName: `Crafted (${prof})`, bossName: prof, sourceText: `Crafted - ${prof}` };
+      } else if (src.soldBy) {
+        const npc = src.soldBy.npcName || 'Vendor';
+        const zName = zonesById.get(Number(src.soldBy.zoneId)) || 'Vendor';
+        score = 50;
+        cand = { sourceType: 'Vendor', zoneName: zName, bossName: npc, sourceText: `Vendor: ${npc} (${zName})` };
+      }
+      if (cand && score > bestScore) { best = cand; bestScore = score; }
+    }
+    return best || { sourceType: 'Other', zoneName: 'World / Special', bossName: '', sourceText: 'World / Special' };
+  }
+
+  function formatResolvedItem(item, suffix = null, origin = 'wowsims') {
+    if (!item) return null;
+    const src = resolveItemSource(item);
+    return {
+      id: Number(item.id),
+      name: suffix ? `${item.name} ${suffix.name}` : item.name,
+      icon: item.icon || 'inv_misc_questionmark',
+      quality: Number(item.quality ?? 1),
+      ilvl: getItemIlvl(item),
+      phase: Number(item.phase ?? 1),
+      ...src,
+      statsSummary: getItemStatsSummary(item),
+      origin,
+    };
+  }
+
+  function formatResolvedEnchant(enc, origin = 'wowsims') {
+    if (!enc) return null;
+    return {
+      effectId: Number(enc.effectId),
+      name: enc.name,
+      icon: enc.icon || 'spell_holy_greaterheal',
+      spellId: Number(enc.spellId || 0),
+      origin,
+    };
+  }
+
+  function formatResolvedConsumable(con, origin = 'wowsims') {
+    if (!con) return null;
+    const cid = Number(con.id);
+    const cname = String(con.name || '').toLowerCase();
+    const icon = con.icon || itemIconsById.get(cid) || itemsById.get(cid)?.icon || itemIconsByName.get(cname) || 'inv_potion_51';
+    return {
+      id: cid,
+      name: con.name,
+      icon,
+      origin,
+    };
+  }
+
+  const unresolvedItems = new Set();
+  const unresolvedEnchants = new Set();
+
+  function resolveItemSlug(slug) {
+    let s = String(slug || '').trim().toLowerCase();
+    if (!s) return null;
+    let targetIlvl = null;
+    const ilvlMatch = s.match(/^(.+)_ilvl(\d+)$/);
+    if (ilvlMatch) { s = ilvlMatch[1]; targetIlvl = Number(ilvlMatch[2]); }
+    const idMatch = s.match(/^(.+)_(\d{3,6})$/);
+    if (idMatch && itemsById.has(Number(idMatch[2]))) return itemsById.get(Number(idMatch[2]));
+    if (/^\d+$/.test(s) && itemsById.has(Number(s))) return itemsById.get(Number(s));
+    const list = itemsBySlug.get(s);
+    if (list?.length) {
+      if (targetIlvl) {
+        const hit = list.find((c) => getItemIlvl(c) === targetIlvl);
+        if (hit) return hit;
+      }
+      return [...list].sort((a, b) => getItemIlvl(b) - getItemIlvl(a))[0];
+    }
+    unresolvedItems.add(slug);
+    return null;
+  }
+
+  function resolveEnchantSlug(slug) {
+    let s = String(slug || '').trim().toLowerCase();
+    if (!s) return null;
+    const idMatch = s.match(/^(.+)_(\d{3,6})$/);
+    if (idMatch) {
+      const eid = Number(idMatch[2]);
+      if (enchantsByEffectId.has(eid)) return enchantsByEffectId.get(eid);
+      s = idMatch[1];
+    }
+    if (/^\d+$/.test(s) && enchantsByEffectId.has(Number(s))) return enchantsByEffectId.get(Number(s));
+    for (const candidate of [s, s.replace(/^enchant_/, '')]) {
+      const list = enchantsBySlug.get(candidate);
+      if (list?.length) return list[0];
+    }
+    unresolvedEnchants.add(slug);
+    return null;
+  }
+
+  function resolveConsumableSlug(slug) {
+    const s = String(slug || '').trim().toLowerCase();
+    if (!s || s === 'none') return null;
+    if (/^\d+$/.test(s)) return consumablesById.get(Number(s)) || itemsById.get(Number(s)) || null;
+    return consumablesBySlug.get(s) || itemsBySlug.get(s)?.[0] || null;
+  }
+
+  function parseSimlDocument(text) {
+    const res = { talents: '', uses: [], gearLines: [], consumables: {} };
+    let section = '';
+    for (const rawLine of text.split(/\r?\n/)) {
+      const clean = rawLine.replace(/\/\/.*$/, '');
+      const trimmed = clean.trim();
+      if (!trimmed) continue;
+      const tMatch = trimmed.match(/^talents\s+"([^"]+)"/);
+      if (tMatch) { res.talents = tMatch[1]; continue; }
+      const uMatch = trimmed.match(/^use\s+"([^"]+)"/);
+      if (uMatch) { res.uses.push(uMatch[1]); continue; }
+      const sMatch = trimmed.match(/^([a-zA-Z0-9_]+):$/);
+      if (sMatch) { section = sMatch[1].toLowerCase(); continue; }
+      if (!/^\s/.test(rawLine) && /^(siml|spec|talents|use)\b/.test(trimmed)) { section = ''; continue; }
+      const firstTok = trimmed.split(/\s+/)[0].toLowerCase();
+      if (!/^\s/.test(rawLine) && SLOT_NAMES.includes(firstTok)) { res.gearLines.push(trimmed); continue; }
+      if (section === 'gear') res.gearLines.push(trimmed);
+      else if (section === 'consumables') {
+        const kv = trimmed.match(/^([a-z_]+)\s+(.+)$/);
+        if (kv) {
+          const key = kv[1].toLowerCase();
+          const list = kv[2].split(/\s*,\s*/).map((v) => formatResolvedConsumable(resolveConsumableSlug(v), 'wowsims')).filter(Boolean);
+          if (list.length) res.consumables[key] = (key === 'elixir' || key === 'extra') ? list : list[0];
+        }
+      }
+    }
+    return res;
+  }
+
+  function parseSimlGearLines(lines) {
+    const slots = {};
+    for (const line of lines) {
+      const clean = line.replace(/\/\/.*$/, '').trim();
+      if (!clean) continue;
+      const tokens = clean.split(/\s+/);
+      if (tokens.length < 2) continue;
+      const slot = tokens[0].toLowerCase();
+      if (!SLOT_NAMES.includes(slot)) continue;
+      const [itemExpr, enchantExpr = ''] = tokens.slice(1).join(' ').split(/\s*\+\s*/, 2);
+      const [itemSlug, sufSlug] = itemExpr.trim().split(/\s+/);
+      let suffix = null;
+      if (sufSlug) {
+        const sLow = sufSlug.toLowerCase();
+        const sm = sLow.match(/^(.+)_(\d+)$/);
+        suffix = (sm && randomSuffixesById.get(Number(sm[2]))) || randomSuffixesBySlug.get(sLow) || null;
+      }
+      const itemObj = resolveItemSlug(itemSlug);
+      const encObj = enchantExpr ? resolveEnchantSlug(enchantExpr.trim()) : null;
+      if (itemObj) {
+        slots[slot] = {
+          item: formatResolvedItem(itemObj, suffix, 'wowsims'),
+          enchant: encObj ? formatResolvedEnchant(encObj, 'wowsims') : null,
+          alts: [], note: '', lootPrio: '',
+        };
+      }
+    }
+    return slots;
+  }
+
+  function parseJsonGear(gearObj) {
+    const slots = {};
+    const arr = gearObj?.items || [];
+    for (let i = 0; i < Math.min(arr.length, SLOT_NAMES.length); i++) {
+      const entry = arr[i];
+      const id = Number(entry?.id || 0);
+      if (!id || !itemsById.has(id)) continue;
+      const suffix = entry.randomSuffix ? randomSuffixesById.get(Number(entry.randomSuffix)) || null : null;
+      const encObj = entry.enchant ? enchantsByEffectId.get(Number(entry.enchant)) || null : null;
+      slots[SLOT_NAMES[i]] = {
+        item: formatResolvedItem(itemsById.get(id), suffix, 'wowsims'),
+        enchant: encObj ? formatResolvedEnchant(encObj, 'wowsims') : null,
+        alts: [], note: '', lootPrio: '',
+      };
+    }
+    return slots;
+  }
+
+  function parsePresetsTsConsumables(tsText) {
+    const cons = {};
+    const m = tsText.match(/ConsumesSpec\.create\(\s*\{([\s\S]*?)\}\s*\)/);
+    if (!m) return cons;
+    const body = m[1];
+    const singleMap = {
+      flaskId: 'flask', foodId: 'food', conjuredId: 'conjured', explosiveId: 'explosive',
+      mhImbueId: 'mh_imbue', mhWeaponImbueId: 'mh_imbue', ohImbueId: 'oh_imbue',
+      ohWeaponImbueId: 'oh_imbue', resourcePotId: 'resource_pot', offensivePotId: 'offensive_pot',
+    };
+    for (const [prop, key] of Object.entries(singleMap)) {
+      const pm = body.match(new RegExp(`${prop}\\s*:\\s*Consumables\\.(\\w+)\\.id`));
+      if (pm && consumableConstToId.has(pm[1])) {
+        const cid = consumableConstToId.get(pm[1]);
+        const cObj = consumablesById.get(cid) || itemsById.get(cid);
+        if (cObj) cons[key] = formatResolvedConsumable(cObj, 'wowsims');
+      }
+    }
+    for (const [arrProp, key] of [['elixirIds', 'elixir'], ['extraIds', 'extra']]) {
+      const am = body.match(new RegExp(`${arrProp}\\s*:\\s*\\[([\\s\\S]*?)\\]`));
+      if (am) {
+        const arr = [];
+        for (const cm of am[1].matchAll(/Consumables\.(\w+)\.id/g)) {
+          if (consumableConstToId.has(cm[1])) {
+            const cid = consumableConstToId.get(cm[1]);
+            const cObj = consumablesById.get(cid) || itemsById.get(cid);
+            if (cObj) arr.push(formatResolvedConsumable(cObj, 'wowsims'));
+          }
+        }
+        if (arr.length) cons[key] = arr;
+      }
+    }
+    return cons;
+  }
+
+  function classifyPhase(label, slots) {
+    const l = label.toLowerCase();
+    if (/pre[-_ ]?(raid|bis)|budget|cheap/.test(l)) return /budget|cheap/.test(l) ? 'Pre-Raid (Budget)' : 'Pre-Raid';
+    if (/\bp1\b|phase\s*1|\bphase1\b/.test(l)) return 'Phase 1';
+    if (slots && Object.values(slots).some((s) => s.item?.sourceType === 'Raid')) return 'Phase 1';
+    return 'Pre-Raid';
+  }
+
+  console.log('[3/5] Discovering specs and fetching presets...');
+  const specPaths = new Map();
+  for (const node of treeInfo.tree || []) {
+    if (node.type !== 'blob') continue;
+    const m = node.path.match(/^ui\/specs\/([^/]+\/[^/]+)\/(.+)$/);
+    if (m) {
+      if (!specPaths.has(m[1])) specPaths.set(m[1], []);
+      specPaths.get(m[1]).push(node.path);
+    }
+  }
+
+  const specsOut = [];
+  let totalPresets = 0;
+  let totalGearItems = 0;
+
+  for (const sid of [...specPaths.keys()].sort()) {
+    const files = specPaths.get(sid);
+    if (sid.endsWith('/shared')) continue;
+    if (!files.includes(`ui/specs/${sid}/spec.ts`) && !files.includes(`ui/specs/${sid}/presets.ts`)) continue;
+    const meta = SPEC_CATALOG[sid] || {
+      classKey: sid.split('/')[0],
+      className: toTitleLabel(sid.split('/')[0]),
+      specName: toTitleLabel(sid.split('/')[1]),
+      role: 'DPS',
+    };
+    const presetsTs = files.includes(`ui/specs/${sid}/presets.ts`)
+      ? await fetchText(`${RAW_BASE}ui/specs/${sid}/presets.ts`)
+      : '';
+
+    const gearLabelMap = new Map();
+    for (const gm of presetsTs.matchAll(/import\s+(\w+)\s+from\s+['"]\.\/(gear_sets\/[^'"]+)['"]/g)) {
+      const lm = presetsTs.match(new RegExp(`makePresetGear\\(\\s*['"]([^'"]+)['"]\\s*,\\s*${gm[1]}(?:\\s*,\\s*\\{[^}]*group\\s*:\\s*['"]([^'"]+)['"])?`));
+      if (lm) gearLabelMap.set(`ui/specs/${sid}/${gm[2]}`, lm[2] ? `${lm[2]} - ${lm[1]}` : lm[1]);
+    }
+
+    const talentsList = [];
+    for (const tm of presetsTs.matchAll(/makePresetTalents\(\s*['"]([^'"]+)['"]\s*,\s*SavedTalents\.create\(\s*\{\s*talentsString\s*:\s*['"]([^'"]+)['"]/g)) {
+      talentsList.push({ name: tm[1], talents: tm[2] });
+    }
+
+    const defaultConsumes = parsePresetsTsConsumables(presetsTs);
+    let defaultsParsed = null;
+    if (files.includes(`ui/specs/${sid}/defaults.siml`)) {
+      defaultsParsed = parseSimlDocument(await fetchText(`${RAW_BASE}ui/specs/${sid}/defaults.siml`));
+      for (const u of defaultsParsed.uses) {
+        const up = `ui/specs/${sid}/${u}`;
+        if (files.includes(up)) {
+          const sub = parseSimlDocument(await fetchText(`${RAW_BASE}${up}`));
+          if (!defaultsParsed.talents && sub.talents) defaultsParsed.talents = sub.talents;
+          if (!defaultsParsed.gearLines.length && sub.gearLines.length) defaultsParsed.gearLines = sub.gearLines;
+          if (!Object.keys(defaultsParsed.consumables).length && Object.keys(sub.consumables).length) defaultsParsed.consumables = sub.consumables;
+        }
+      }
+      if (defaultsParsed.talents && !talentsList.length) talentsList.push({ name: 'Default', talents: defaultsParsed.talents });
+      Object.assign(defaultConsumes, defaultsParsed.consumables);
+    }
+
+    for (const f of files) {
+      const sm = f.match(/\/builds\/([^/]+)\.siml$/);
+      const bm = f.match(/\/builds\/([^/]+)\.build\.json$/);
+      if (sm) {
+        const bp = parseSimlDocument(await fetchText(`${RAW_BASE}${f}`));
+        if (bp.talents && !talentsList.some((t) => t.talents === bp.talents)) {
+          talentsList.push({ name: toTitleLabel(sm[1]), talents: bp.talents });
+        }
+      } else if (bm) {
+        const bj = await fetchJson(`${RAW_BASE}${f}`);
+        const ts = bj?.player?.talentsString;
+        if (ts && !talentsList.some((t) => t.talents === ts)) {
+          talentsList.push({ name: toTitleLabel(bm[1]), talents: ts });
+        }
+      }
+    }
+
+    const presetsList = [];
+    const gearFiles = files.filter((f) => /\/gear_sets\/.*\.(gear\.siml|gear\.json)$/.test(f)).sort();
+    const labelCounts = new Map();
+    for (const gf of gearFiles) {
+      const l = gearLabelMap.get(gf) || toTitleLabel(path.basename(gf));
+      labelCounts.set(l, (labelCounts.get(l) || 0) + 1);
+    }
+    for (const gf of gearFiles) {
+      const raw = await fetchText(`${RAW_BASE}${gf}`);
+      const slots = gf.endsWith('.gear.siml')
+        ? parseSimlGearLines(parseSimlDocument(raw).gearLines)
+        : parseJsonGear(JSON.parse(raw));
+      if (Object.keys(slots).length) {
+        const mapped = gearLabelMap.get(gf);
+        const label = (mapped && labelCounts.get(mapped) === 1) ? mapped : toTitleLabel(path.basename(gf));
+        totalPresets++;
+        totalGearItems += Object.keys(slots).length;
+        presetsList.push({
+          id: toSlug(`${sid}_${label}`),
+          name: label,
+          phase: classifyPhase(label, slots),
+          talents: talentsList[0]?.talents || '',
+          note: '',
+          origin: 'wowsims',
+          slots,
+          consumables: { ...defaultConsumes },
+        });
+      }
+    }
+
+    const hasDefaultNamed = presetsList.some((p) => /^Default/i.test(p.name));
+    if ((!hasDefaultNamed || !presetsList.length) && defaultsParsed?.gearLines.length) {
+      const slots = parseSimlGearLines(defaultsParsed.gearLines);
+      if (Object.keys(slots).length) {
+        totalPresets++;
+        totalGearItems += Object.keys(slots).length;
+        presetsList.unshift({
+          id: toSlug(`${sid}_default`),
+          name: 'Default BiS',
+          phase: classifyPhase('Default', slots),
+          talents: talentsList[0]?.talents || '',
+          note: 'From defaults.siml',
+          origin: 'wowsims',
+          slots,
+          consumables: { ...defaultConsumes },
+        });
+      }
+    }
+
+    specsOut.push({
+      id: sid,
+      ...meta,
+      wowsimsUrl: `https://www.wowsims.com/forever/${sid}/`,
+      note: '',
+      talents: talentsList,
+      defaultConsumables: defaultConsumes,
+      presets: presetsList,
+    });
+  }
+
+  console.log('[4/5] Merging custom guild overrides...');
+  let overridesMeta = { guildName: "OrgrimmarBanden's War Room", raidLaunchDate: '2026-12-09', announcement: '' };
+  try {
+    const ov = JSON.parse(await fs.readFile(path.join(PROJECT_ROOT, 'data', 'overrides.json'), 'utf8'));
+    if (ov.meta) overridesMeta = ov.meta;
+    for (const [specId, specOv] of Object.entries(ov.specOverrides || {})) {
+      const targetSpec = specsOut.find((s) => s.id === specId);
+      if (!targetSpec) continue;
+      if (specOv.note) targetSpec.note = specOv.note;
+      for (const [pName, pOv] of Object.entries(specOv.presets || {})) {
+        let preset = targetSpec.presets.find((p) => p.name === pName);
+        if (!preset) {
+          preset = {
+            id: toSlug(`${specId}_${pName}`),
+            name: pName,
+            phase: pOv.phase || 'Pre-Raid',
+            talents: pOv.talents || '',
+            note: pOv.note || '',
+            origin: 'custom',
+            slots: {},
+            consumables: { ...targetSpec.defaultConsumables },
+          };
+          targetSpec.presets.push(preset);
+          totalPresets++;
+        }
+        if (pOv.talents) preset.talents = pOv.talents;
+        if (pOv.note) preset.note = pOv.note;
+        for (const [slotKey, sOv] of Object.entries(pOv.slots || {})) {
+          let resolvedItem = null;
+          if (sOv.itemId && itemsById.has(Number(sOv.itemId))) {
+            resolvedItem = formatResolvedItem(itemsById.get(Number(sOv.itemId)), null, 'custom');
+          } else if (sOv.itemName) {
+            const hit = itemsByName.get(sOv.itemName.toLowerCase());
+            resolvedItem = hit ? formatResolvedItem(hit, null, 'custom') : {
+              id: 0, name: sOv.itemName, icon: 'inv_misc_questionmark', quality: 3, ilvl: 0,
+              phase: 1, sourceType: 'Custom', zoneName: 'Guild Override', bossName: '', sourceText: 'Guild Override',
+              statsSummary: '', origin: 'custom',
+            };
+          }
+          let resolvedEnc = null;
+          if (sOv.enchantName) {
+            const hit = enchantsByName.get(sOv.enchantName.toLowerCase());
+            resolvedEnc = hit ? formatResolvedEnchant(hit, 'custom') : {
+              effectId: 0, name: sOv.enchantName, icon: 'spell_holy_greaterheal', spellId: 0, origin: 'custom',
+            };
+          }
+          if (resolvedItem || preset.slots[slotKey]) {
+            const cur = preset.slots[slotKey] || { item: null, enchant: null, alts: [], note: '', lootPrio: '' };
+            if (resolvedItem) cur.item = resolvedItem;
+            if (resolvedEnc) cur.enchant = resolvedEnc;
+            if (sOv.note !== undefined) cur.note = sOv.note;
+            if (sOv.lootPrio !== undefined) cur.lootPrio = sOv.lootPrio;
+            if (Array.isArray(sOv.alts) && sOv.alts.length) {
+              cur.alts = sOv.alts.map((ae) => {
+                const an = typeof ae === 'string' ? ae : (ae?.itemName || '');
+                if (!an) return null;
+                const hit = itemsByName.get(an.toLowerCase());
+                const fmt = hit ? formatResolvedItem(hit, null, 'custom') : {
+                  id: 0, name: an, icon: 'inv_misc_questionmark', quality: 3, ilvl: 0,
+                  phase: 1, sourceType: 'Custom', zoneName: 'Guild Override', bossName: '', sourceText: 'Guild Override',
+                  statsSummary: '', origin: 'custom',
+                };
+                fmt.badge = 'Guild Alt';
+                return fmt;
+              }).filter(Boolean);
+            }
+            preset.slots[slotKey] = cur;
+          }
+        }
+        if (pOv.consumables) {
+          const cMap = {
+            flask: 'flask', food: 'food', resourcePot: 'resource_pot', offensivePot: 'offensive_pot',
+            conjured: 'conjured', mhImbue: 'mh_imbue', ohImbue: 'oh_imbue', explosive: 'explosive',
+          };
+          for (const [k, target] of Object.entries(cMap)) {
+            if (pOv.consumables[k]) {
+              const hit = consumablesByName.get(pOv.consumables[k].toLowerCase());
+              preset.consumables[target] = hit ? formatResolvedConsumable(hit, 'custom') : {
+                id: 0, name: pOv.consumables[k], icon: 'inv_potion_51', origin: 'custom',
+              };
+            }
+          }
+          if (pOv.consumables.elixirs) {
+            preset.consumables.elixir = pOv.consumables.elixirs.map((en) => {
+              const hit = consumablesByName.get(en.toLowerCase());
+              return hit ? formatResolvedConsumable(hit, 'custom') : { id: 0, name: en, icon: 'inv_potion_51', origin: 'custom' };
+            });
+          }
+        }
+      }
+    }
+  } catch { /* optional overrides */ }
+
+  console.log('[4.5/5] Computing Pre-Raid Alt #1 & Alt #2 recommendations...');
+  const pairedSlot = {
+    finger1: 'finger2', finger2: 'finger1',
+    trinket1: 'trinket2', trinket2: 'trinket1',
+    main_hand: 'off_hand', off_hand: 'main_hand',
+  };
+  const scoreItemForSpec = (item, weights, includeDps) => {
+    let sc = 0;
+    const s0 = item?.scalingOptions?.['0'];
+    if (includeDps && s0?.unroundedDps > 0 && weights.dps) sc += Number(s0.unroundedDps) * weights.dps;
+    if (s0?.stats) {
+      for (const [k, v] of Object.entries(s0.stats)) {
+        if (weights[k]) sc += Number(v) * weights[k];
+      }
+    }
+    if (s0?.ilvl) sc += Number(s0.ilvl) * 0.15;
+    if (item?.itemEffects?.length) sc += 18;
+    return sc;
+  };
+  const isRaidSource = (item) => {
+    if (!item?.sources?.length) return false;
+    let hasRaid = false; let hasNonRaid = false;
+    for (const src of item.sources) {
+      if (src.drop?.zoneId && RAID_ZONE_NAMES.has(zonesById.get(Number(src.drop.zoneId)))) hasRaid = true;
+      else hasNonRaid = true;
+    }
+    return hasRaid && !hasNonRaid;
+  };
+
+  for (const sp of specsOut) {
+    const elig = SPEC_ELIGIBILITY[sp.id];
+    if (!elig) continue;
+    for (const pr of sp.presets) {
+      const isPreRaid = pr.phase !== 'Phase 1';
+      for (const [slotKey, sl] of Object.entries(pr.slots)) {
+        if (!sl?.item) continue;
+        const bisItem = sl.item;
+        const bisRaw = bisItem.id ? itemsById.get(Number(bisItem.id)) : null;
+        const altsList = [...(sl.alts || [])];
+        const seen = new Set([bisItem.name.toLowerCase()]);
+        const pSlot = pairedSlot[slotKey];
+        if (pSlot && pr.slots[pSlot]?.item) seen.add(pr.slots[pSlot].item.name.toLowerCase());
+        altsList.forEach((a) => seen.add(a.name.toLowerCase()));
+
+        if (altsList.length < 2) {
+          const sibs = specsOut.find((s) => s.id === sp.id).presets
+            .filter((p) => p.id !== pr.id)
+            .sort((a, b) => (a.phase === pr.phase ? 0 : 1) - (b.phase === pr.phase ? 0 : 1));
+          for (const sib of sibs) {
+            if (altsList.length >= 2) break;
+            const cand = sib.slots[slotKey]?.item;
+            if (!cand || (isPreRaid && cand.sourceType === 'Raid')) continue;
+            if (slotKey === 'main_hand' && bisRaw && cand.id && itemsById.has(Number(cand.id))) {
+              const candRaw = itemsById.get(Number(cand.id));
+              const bh = Number(bisRaw.handType || 0); const ch = Number(candRaw.handType || 0);
+              if ((bh === 4 && ch !== 4) || ((bh === 1 || bh === 2) && ch === 4)) continue;
+            }
+            const cn = cand.name.toLowerCase();
+            if (!seen.has(cn)) {
+              altsList.push({ ...cand, badge: 'Sim Alt' });
+              seen.add(cn);
+            }
+          }
+        }
+
+        if (altsList.length < 2 && SLOT_ITEM_TYPE_MAP[slotKey]) {
+          const targetType = SLOT_ITEM_TYPE_MAP[slotKey];
+          const pool = itemsByType.get(targetType) || [];
+          const bisHand = Number(bisRaw?.handType || 0);
+          const bisWepType = Number(bisRaw?.weaponType || 0);
+          const bisRangedType = Number(bisRaw?.rangedWeaponType || 0);
+          const includeDps = slotKey === 'main_hand' || slotKey === 'off_hand' || (slotKey === 'ranged' && sp.id === 'hunter/dps');
+          const scored = [];
+
+          for (const cand of pool) {
+            const cn = String(cand.name || '').toLowerCase();
+            if (seen.has(cn)) continue;
+            if (Number(cand.phase ?? 1) > 1) continue;
+            if (Number(cand.quality ?? 1) < 3) continue;
+            if (getItemIlvl(cand) < 48 && Number(cand.reqLvl || 0) < 45) continue;
+            if (cand.classAllowlist?.length && !cand.classAllowlist.includes(elig.classId)) continue;
+            if (ARMOR_SLOT_ITEM_TYPES.has(targetType)) {
+              const at = Number(cand.armorType || 0);
+              if (at > 0 && !elig.armor.includes(at)) continue;
+            }
+            if (slotKey === 'main_hand') {
+              const ht = Number(cand.handType || 0); const wt = Number(cand.weaponType || 0);
+              if (bisHand === 4 && ht !== 4) continue;
+              if ((bisHand === 1 || bisHand === 2) && ht !== 1 && ht !== 2) continue;
+              if (wt > 0 && !elig.weapons.includes(wt)) continue;
+            } else if (slotKey === 'off_hand') {
+              const ht = Number(cand.handType || 0); const wt = Number(cand.weaponType || 0);
+              if (bisWepType === 7) { if (wt !== 7) continue; }
+              else if (bisWepType === 5) { if (wt !== 5) continue; }
+              else {
+                if (ht !== 2 && ht !== 3) continue;
+                if (wt > 0 && !elig.weapons.includes(wt)) continue;
+              }
+            } else if (slotKey === 'ranged') {
+              const rwt = Number(cand.rangedWeaponType || 0);
+              if ([6, 7, 8].includes(bisRangedType)) { if (rwt !== bisRangedType) continue; }
+              else if (rwt > 0 && !elig.ranged.includes(rwt)) continue;
+            }
+            if (isRaidSource(cand)) continue;
+            const sc = scoreItemForSpec(cand, elig.weights, includeDps);
+            if (sc <= 0 && targetType !== 14 && bisWepType !== 7) continue;
+            scored.push({ cand, sc });
+          }
+
+          scored.sort((a, b) => b.sc - a.sc);
+          for (const { cand } of scored.slice(0, 4)) {
+            if (altsList.length >= 2) break;
+            const fmt = formatResolvedItem(cand, null, 'wowsims');
+            if (isPreRaid && fmt.sourceType === 'Raid') continue;
+            const cn = fmt.name.toLowerCase();
+            if (seen.has(cn)) continue;
+            fmt.badge = 'EP Alt';
+            altsList.push(fmt);
+            seen.add(cn);
+          }
+        }
+        sl.alts = altsList;
+      }
+    }
+  }
+
+  console.log('[5/5] Writing bis-data.json, changelog.json, previous-snapshot.json...');
+  const nowIso = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+  const bisData = {
+    generatedAt: nowIso,
+    sourceRepo: 'https://github.com/wowsims/forever',
+    commit: { sha: commitSha, short: commitSha.slice(0, 7), date: commitDate, message: commitMsg, url: commitUrl },
+    meta: overridesMeta,
+    stats: {
+      specCount: specsOut.length,
+      presetCount: totalPresets,
+      gearSlotItems: totalGearItems,
+      unresolvedItems: unresolvedItems.size,
+      unresolvedEnch: unresolvedEnchants.size,
+    },
+    specs: specsOut,
+  };
+
+  const newSnap = {};
+  for (const sp of specsOut) {
+    for (const pr of sp.presets) {
+      for (const [sk, sl] of Object.entries(pr.slots)) {
+        newSnap[`${sp.id}|${pr.name}|${sk}`] = `${sl.item?.name || ''}|${sl.enchant?.name || ''}`;
+      }
+    }
+  }
+
+  const dataDir = path.join(PROJECT_ROOT, 'data');
+  await fs.mkdir(dataDir, { recursive: true });
+  const snapPath = path.join(dataDir, 'previous-snapshot.json');
+  const logPath = path.join(dataDir, 'changelog.json');
+
+  let existingEntries = [];
+  try { existingEntries = JSON.parse(await fs.readFile(logPath, 'utf8')).entries || []; } catch {}
+
+  const diffs = [];
+  try {
+    const oldSnap = JSON.parse(await fs.readFile(snapPath, 'utf8'));
+    for (const [k, newVal] of Object.entries(newSnap)) {
+      const oldVal = oldSnap[k] || '';
+      if (oldVal !== newVal) {
+        const [specId, preset, slot] = k.split('|');
+        const [oItem, oEnc] = oldVal.split('|');
+        const [nItem, nEnc] = newVal.split('|');
+        diffs.push({
+          specId, preset, slot,
+          before: oldVal ? `${oItem}${oEnc ? ` + ${oEnc}` : ''}`.trim() : '(Added)',
+          after: `${nItem}${nEnc ? ` + ${nEnc}` : ''}`.trim(),
+        });
+      }
+    }
+  } catch {}
+
+  if (diffs.length || !existingEntries.length) {
+    existingEntries.unshift({
+      id: `${nowIso}-${commitSha.slice(0, 7)}`,
+      timestamp: nowIso,
+      commitSha: commitSha.slice(0, 7),
+      commitUrl,
+      commitMsg,
+      summary: diffs.length
+        ? `${diffs.length} slot/enchant update(s) synced from wowsims/forever.`
+        : `Initial baseline sync: ${specsOut.length} specs, ${totalPresets} presets, ${totalGearItems} equipped slots.`,
+      changes: diffs.slice(0, 250),
+    });
+  }
+
+  const recentCommitsRaw = await fetchJson('https://api.github.com/repos/wowsims/forever/commits?per_page=15');
+  const recentCommits = recentCommitsRaw.map((c) => ({
+    sha: c.sha.slice(0, 7),
+    date: c.commit.committer.date,
+    author: c.commit.author.name,
+    message: String(c.commit.message).split('\n')[0],
+    url: c.html_url,
+  }));
+
+  await fs.writeFile(path.join(dataDir, 'bis-data.json'), JSON.stringify(bisData));
+  await fs.writeFile(logPath, JSON.stringify({ updatedAt: nowIso, entries: existingEntries.slice(0, 50), recentCommits }));
+  await fs.writeFile(snapPath, JSON.stringify(newSnap));
+  console.log(`Sync complete! Specs: ${specsOut.length}, Presets: ${totalPresets}, Items: ${totalGearItems}, Unresolved: ${unresolvedItems.size}/${unresolvedEnchants.size}`);
+}
+
+main().catch((err) => { console.error(err); process.exit(1); });

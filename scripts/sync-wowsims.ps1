@@ -1,0 +1,1271 @@
+﻿<#
+.SYNOPSIS
+    Syncs WoW Forever BiS presets, items, enchants, and consumables from github.com/wowsims/forever,
+    merges guild overrides from data/overrides.json, and records diffs to data/changelog.json.
+#>
+[CmdletBinding()]
+param(
+    [string]$ProjectRoot = ''
+)
+
+if (-not $ProjectRoot) { $ProjectRoot = Split-Path -Parent $PSScriptRoot }
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+# Ensure TLS 1.2+ on Windows PowerShell 5.1
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+
+Add-Type -AssemblyName System.Web.Extensions
+$Script:JsonSer = New-Object System.Web.Script.Serialization.JavaScriptSerializer
+$Script:JsonSer.MaxJsonLength = [int]::MaxValue
+$Script:JsonSer.RecursionLimit = 256
+$Script:Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+
+$Headers = @{ 'User-Agent' = 'wow-forever-bis-sync' }
+$RawBase = 'https://raw.githubusercontent.com/wowsims/forever/master/'
+
+$SlotNames = @(
+    'head', 'neck', 'shoulder', 'back', 'chest', 'wrist', 'hands', 'waist',
+    'legs', 'feet', 'finger1', 'finger2', 'trinket1', 'trinket2',
+    'main_hand', 'off_hand', 'ranged'
+)
+
+$ProfessionMap = @{
+    1 = 'Alchemy'; 2 = 'Blacksmithing'; 3 = 'Enchanting'; 4 = 'Engineering'
+    5 = 'Herbalism'; 6 = 'Inscription'; 8 = 'Leatherworking'; 9 = 'Mining'
+    10 = 'Skinning'; 11 = 'Tailoring'
+}
+
+$StatLabels = @{
+    0 = 'Str'; 1 = 'Agi'; 2 = 'Sta'; 3 = 'Int'; 4 = 'Heal'; 5 = 'SP'
+    6 = 'Arcane SP'; 7 = 'Fire SP'; 8 = 'Frost SP'; 9 = 'Holy SP'
+    10 = 'Nature SP'; 11 = 'Shadow SP'; 12 = 'Spell Pen'; 13 = 'Spi'
+    14 = 'AP'; 15 = 'RAP'; 16 = 'Feral AP'; 17 = 'Hit'; 18 = 'Crit'
+    19 = 'Haste'; 20 = 'ArP'; 21 = 'Exp'; 22 = 'Def'; 23 = 'Block%'
+    24 = 'Block Val'; 25 = 'Dodge'; 26 = 'Parry'; 27 = 'Armor'; 28 = 'Bonus Armor'
+    29 = 'HP'; 30 = 'Mana'; 31 = 'MP5'
+}
+
+$RaidZoneNames = @(
+    'Barrow Deeps', 'Hyjal Summit', "Onyxia's Lair", 'Molten Core',
+    'Blackwing Lair', "Zul'Gurub", "Ruins of Ahn'Qiraj", "Temple of Ahn'Qiraj",
+    'Naxxramas', 'Karazhan Crypts', 'Karazhan'
+)
+
+$SpecCatalog = @{
+    'druid/balance'       = @{ classKey = 'druid';   className = 'Druid';   specName = 'Balance';          role = 'Ranged DPS' }
+    'druid/feralbear'     = @{ classKey = 'druid';   className = 'Druid';   specName = 'Feral (Tank)';     role = 'Tank' }
+    'druid/feralcat'      = @{ classKey = 'druid';   className = 'Druid';   specName = 'Feral (Cat)';      role = 'Melee DPS' }
+    'druid/restoration'   = @{ classKey = 'druid';   className = 'Druid';   specName = 'Restoration';      role = 'Healer' }
+    'hunter/dps'          = @{ classKey = 'hunter';  className = 'Hunter';  specName = 'Hunter DPS';       role = 'Ranged DPS' }
+    'mage/dps'            = @{ classKey = 'mage';    className = 'Mage';    specName = 'Mage DPS';         role = 'Ranged DPS' }
+    'paladin/holy'        = @{ classKey = 'paladin'; className = 'Paladin'; specName = 'Holy';             role = 'Healer' }
+    'paladin/protection'  = @{ classKey = 'paladin'; className = 'Paladin'; specName = 'Protection';       role = 'Tank' }
+    'paladin/retribution' = @{ classKey = 'paladin'; className = 'Paladin'; specName = 'Retribution';      role = 'Melee DPS' }
+    'priest/dps'          = @{ classKey = 'priest';  className = 'Priest';  specName = 'Shadow';           role = 'Ranged DPS' }
+    'priest/healer'       = @{ classKey = 'priest';  className = 'Priest';  specName = 'Holy / Disc';      role = 'Healer' }
+    'rogue/dps'           = @{ classKey = 'rogue';   className = 'Rogue';   specName = 'Rogue DPS';        role = 'Melee DPS' }
+    'shaman/elemental'    = @{ classKey = 'shaman';  className = 'Shaman';  specName = 'Elemental';        role = 'Ranged DPS' }
+    'shaman/enhancement'  = @{ classKey = 'shaman';  className = 'Shaman';  specName = 'Enhancement';      role = 'Melee DPS' }
+    'shaman/restoration'  = @{ classKey = 'shaman';  className = 'Shaman';  specName = 'Restoration';      role = 'Healer' }
+    'warlock/dps'         = @{ classKey = 'warlock'; className = 'Warlock'; specName = 'Warlock DPS';      role = 'Ranged DPS' }
+    'warrior/dps'         = @{ classKey = 'warrior'; className = 'Warrior'; specName = 'Fury / Arms';      role = 'Melee DPS' }
+    'warrior/protection'  = @{ classKey = 'warrior'; className = 'Warrior'; specName = 'Protection';       role = 'Tank' }
+}
+
+$SlotItemTypeMap = @{
+    'head' = 1; 'neck' = 2; 'shoulder' = 3; 'back' = 4; 'chest' = 5; 'wrist' = 6
+    'hands' = 7; 'waist' = 8; 'legs' = 9; 'feet' = 10; 'finger1' = 11; 'finger2' = 11
+    'trinket1' = 12; 'trinket2' = 12; 'main_hand' = 13; 'off_hand' = 13; 'ranged' = 14
+}
+$ArmorSlotItemTypes = @(1, 3, 5, 6, 7, 8, 9, 10)
+
+$SpecEligibility = @{
+    'druid/balance'       = @{ classId = 11; armor = @(1,2);   weapons = @(2,4,5,8);       ranged = @(6);       weights = @{ '3'=1.2; '5'=1.0; '6'=0.4; '10'=0.6; '17'=10; '18'=8; '19'=6; '13'=0.3; '31'=0.5; '12'=0.4; '2'=0.1 } }
+    'druid/feralbear'     = @{ classId = 11; armor = @(2);     weapons = @(4,6,8);         ranged = @(6);       weights = @{ '1'=2.2; '2'=2.4; '0'=1.2; '28'=0.4; '27'=0.15; '22'=2.2; '25'=2.5; '17'=4.0; '21'=4.0; '14'=0.6; '18'=1.5; 'dps'=4.0 } }
+    'druid/feralcat'      = @{ classId = 11; armor = @(2);     weapons = @(4,6,8);         ranged = @(6);       weights = @{ '0'=2.2; '1'=2.0; '14'=1.0; '16'=1.0; '17'=8.0; '18'=7.5; '19'=5.0; '20'=0.6; '21'=7.0; 'dps'=8.0 } }
+    'druid/restoration'   = @{ classId = 11; armor = @(1,2);   weapons = @(2,4,5,8);       ranged = @(6);       weights = @{ '4'=1.0; '3'=0.8; '13'=0.7; '31'=1.4; '18'=4.0; '19'=4.0; '2'=0.1 } }
+    'hunter/dps'          = @{ classId = 3;  armor = @(2,3);   weapons = @(1,2,3,6,8,9);   ranged = @(1,2,3);   weights = @{ '1'=2.4; '15'=1.0; '14'=0.8; '17'=9.0; '18'=8.0; '19'=5.5; '20'=0.5; '3'=0.4; '31'=0.4; 'dps'=9.0 } }
+    'mage/dps'            = @{ classId = 8;  armor = @(1);     weapons = @(2,5,8,9);       ranged = @(5);       weights = @{ '5'=1.0; '7'=0.7; '8'=0.7; '6'=0.5; '3'=0.9; '17'=10; '18'=8.5; '19'=7.0; '12'=0.4; '13'=0.2 } }
+    'paladin/holy'        = @{ classId = 2;  armor = @(1,2,3,4); weapons = @(1,4,5,7,8,9); ranged = @(7);       weights = @{ '4'=1.0; '3'=0.9; '31'=1.3; '18'=5.5; '19'=4.5; '13'=0.3; '2'=0.1 } }
+    'paladin/protection'  = @{ classId = 2;  armor = @(4);     weapons = @(1,4,7,9);       ranged = @(7);       weights = @{ '2'=2.2; '0'=1.3; '1'=1.0; '22'=2.5; '25'=2.5; '26'=2.5; '23'=2.0; '24'=1.2; '27'=0.1; '28'=0.3; '5'=0.8; '9'=0.8; '17'=5.0; '21'=5.0; 'dps'=6.0 } }
+    'paladin/retribution' = @{ classId = 2;  armor = @(2,3,4); weapons = @(1,4,6,9);       ranged = @(7);       weights = @{ '0'=2.2; '1'=1.7; '14'=1.0; '5'=0.7; '9'=0.7; '17'=8.0; '18'=7.5; '19'=5.5; '21'=6.5; '20'=0.4; 'dps'=12.0 } }
+    'priest/dps'          = @{ classId = 5;  armor = @(1);     weapons = @(2,4,5,8);       ranged = @(5);       weights = @{ '5'=1.0; '11'=0.95; '3'=0.8; '13'=0.4; '17'=10; '18'=6.5; '19'=6.5; '31'=0.5; '12'=0.3 } }
+    'priest/healer'       = @{ classId = 5;  armor = @(1);     weapons = @(2,4,5,8);       ranged = @(5);       weights = @{ '4'=1.0; '3'=0.8; '13'=0.75; '31'=1.3; '18'=4.5; '19'=4.5; '2'=0.1 } }
+    'rogue/dps'           = @{ classId = 4;  armor = @(2);     weapons = @(2,3,4,9);       ranged = @(1,2,3,4); weights = @{ '1'=2.2; '0'=1.1; '14'=1.0; '17'=8.5; '18'=7.5; '19'=6.0; '21'=8.0; '20'=0.5; 'dps'=11.0 } }
+    'shaman/elemental'    = @{ classId = 7;  armor = @(1,2,3); weapons = @(1,2,3,4,5,7,8); ranged = @(8);       weights = @{ '5'=1.0; '10'=0.85; '7'=0.4; '3'=0.9; '17'=10; '18'=8.5; '19'=7.0; '31'=0.4; '12'=0.4 } }
+    'shaman/enhancement'  = @{ classId = 7;  armor = @(2,3);   weapons = @(1,2,3,4,8);     ranged = @(8);       weights = @{ '0'=2.0; '1'=1.8; '14'=1.0; '5'=0.6; '17'=8.0; '18'=7.5; '19'=6.0; '21'=6.5; '3'=0.4; 'dps'=11.0 } }
+    'shaman/restoration'  = @{ classId = 7;  armor = @(1,2,3); weapons = @(1,2,4,5,7,8);   ranged = @(8);       weights = @{ '4'=1.0; '3'=0.85; '31'=1.4; '18'=4.5; '19'=5.0; '13'=0.4; '2'=0.1 } }
+    'warlock/dps'         = @{ classId = 9;  armor = @(1);     weapons = @(2,5,8,9);       ranged = @(5);       weights = @{ '5'=1.0; '11'=0.85; '7'=0.7; '3'=0.8; '17'=10; '18'=8.0; '19'=6.5; '12'=0.4; '2'=0.2 } }
+    'warrior/dps'         = @{ classId = 1;  armor = @(2,3,4); weapons = @(1,2,3,4,6,8,9); ranged = @(1,2,3,4); weights = @{ '0'=2.2; '1'=1.7; '14'=1.0; '17'=8.5; '18'=7.5; '19'=6.0; '21'=7.5; '20'=0.45; 'dps'=12.5 } }
+    'warrior/protection'  = @{ classId = 1;  armor = @(4);     weapons = @(1,2,4,7,9);     ranged = @(1,2,3,4); weights = @{ '2'=2.4; '0'=1.3; '1'=1.2; '22'=2.6; '25'=2.5; '26'=2.5; '23'=2.2; '24'=1.4; '27'=0.12; '28'=0.35; '17'=5.0; '21'=5.5; '14'=0.5; 'dps'=5.0 } }
+}
+
+function Parse-FastJson([string]$Text) {
+    return $Script:JsonSer.DeserializeObject($Text)
+}
+
+function Write-Utf8NoBom([string]$Path, [string]$Content) {
+    $dir = Split-Path -Parent $Path
+    if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+    [System.IO.File]::WriteAllText($Path, $Content, $Script:Utf8NoBom)
+}
+
+function Fetch-Text([string]$Url) {
+    $wc = New-Object System.Net.WebClient
+    $wc.Encoding = [System.Text.Encoding]::UTF8
+    $wc.Headers.Add('User-Agent', 'wow-forever-bis-sync')
+    return $wc.DownloadString($Url)
+}
+
+function To-Slug([string]$Name) {
+    if ([string]::IsNullOrWhiteSpace($Name)) { return '' }
+    $s = $Name.ToLowerInvariant()
+    $s = $s -replace ("['" + [char]0x2019 + "]"), ''
+    $s = $s -replace '[^a-z0-9]+', '_'
+    return $s.Trim('_')
+}
+
+function To-TitleLabel([string]$Raw) {
+    $clean = $Raw -replace '\.(gear|build)\.(siml|json)$', '' -replace '\.(siml|json)$', ''
+    $clean = $clean -replace '_', ' '
+    # Insert space before camelCase capitals
+    $clean = [regex]::Replace($clean, '([a-z])([A-Z])', '$1 $2')
+    $words = $clean.Split(' ', [System.StringSplitOptions]::RemoveEmptyEntries)
+    $mapped = foreach ($w in $words) {
+        switch ($w.ToLowerInvariant()) {
+            'prebis'  { 'Pre-BiS' }
+            'preraid' { 'Pre-Raid' }
+            'p1'      { 'Phase 1' }
+            'bis'     { 'BiS' }
+            '2h'      { '2H' }
+            'bm'      { 'BM' }
+            'mm'      { 'MM' }
+            'sv'      { 'SV' }
+            'sm'      { 'SM' }
+            'aff'     { 'Affliction' }
+            'destro'  { 'Destro' }
+            'demo'    { 'Demo' }
+            default   { $w.Substring(0,1).ToUpperInvariant() + $w.Substring(1) }
+        }
+    }
+    return ($mapped -join ' ')
+}
+
+Write-Host '[1/5] Fetching latest commit and repository tree from github.com/wowsims/forever...'
+$commitInfo = Parse-FastJson (Fetch-Text 'https://api.github.com/repos/wowsims/forever/commits/master')
+$treeInfo   = Parse-FastJson (Fetch-Text 'https://api.github.com/repos/wowsims/forever/git/trees/master?recursive=1')
+
+$commitSha  = [string]$commitInfo['sha']
+$commitDate = [string]$commitInfo['commit']['committer']['date']
+$commitMsg  = ([string]$commitInfo['commit']['message']).Split("`n")[0]
+$commitUrl  = [string]$commitInfo['html_url']
+Write-Host ("      Commit: {0} ({1}) - {2}" -f $commitSha.Substring(0,7), $commitDate, $commitMsg)
+
+Write-Host '[2/5] Downloading and indexing assets/database/db.json & consumables_auto_gen.ts...'
+$dbRaw = Fetch-Text ($RawBase + 'assets/database/db.json')
+$db = Parse-FastJson $dbRaw
+$consumablesTsRaw = Fetch-Text ($RawBase + 'ui/features/settings/model/consumables_auto_gen.ts')
+
+$consumableConstToId = @{}
+foreach ($m in [regex]::Matches($consumablesTsRaw, 'export const (\w+)\s*=\s*\{\s*id:\s*(\d+)\s*\}')) {
+    $consumableConstToId[$m.Groups[1].Value] = [int]$m.Groups[2].Value
+}
+
+$zonesById = @{}
+foreach ($z in $db['zones']) { $zonesById[[int]$z['id']] = [string]$z['name'] }
+
+$npcsById = @{}
+foreach ($n in $db['npcs']) { $npcsById[[int]$n['id']] = $n }
+
+$factionsById = @{}
+foreach ($f in $db['factions']) { $factionsById[[int]$f['id']] = [string]$f['name'] }
+
+$randomSuffixesById = @{}
+$randomSuffixesBySlug = @{}
+foreach ($rs in $db['randomSuffixes']) {
+    $id = [int]$rs['id']
+    $randomSuffixesById[$id] = $rs
+    $slug = To-Slug ([string]$rs['name'])
+    if ($slug -and -not $randomSuffixesBySlug.ContainsKey($slug)) { $randomSuffixesBySlug[$slug] = $rs }
+}
+
+$itemIconsById = @{}
+$itemIconsByName = @{}
+if ($db.ContainsKey('itemIcons')) {
+    foreach ($ii in $db['itemIcons']) {
+        $ic = [string]$ii['icon']
+        if ($ic) {
+            $itemIconsById[[int]$ii['id']] = $ic
+            $iname = ([string]$ii['name']).ToLowerInvariant()
+            if ($iname -and -not $itemIconsByName.ContainsKey($iname)) { $itemIconsByName[$iname] = $ic }
+        }
+    }
+}
+
+$itemsById = @{}
+$itemsBySlug = @{}
+$itemsByName = @{}
+$itemsByType = @{}
+foreach ($item in $db['items']) {
+    $id = [int]$item['id']
+    $itemsById[$id] = $item
+    $itype = if ($item.ContainsKey('type')) { [int]$item['type'] } else { 0 }
+    if ($itype -gt 0) {
+        if (-not $itemsByType.ContainsKey($itype)) { $itemsByType[$itype] = New-Object System.Collections.ArrayList }
+        [void]$itemsByType[$itype].Add($item)
+    }
+    if ($item.ContainsKey('icon') -and $item['icon'] -and -not $itemIconsById.ContainsKey($id)) {
+        $itemIconsById[$id] = [string]$item['icon']
+    }
+    $name = [string]$item['name']
+    $slug = To-Slug $name
+    if ($slug) {
+        if (-not $itemsBySlug.ContainsKey($slug)) { $itemsBySlug[$slug] = New-Object System.Collections.ArrayList }
+        [void]$itemsBySlug[$slug].Add($item)
+    }
+    $lower = $name.ToLowerInvariant()
+    if ($lower -and -not $itemsByName.ContainsKey($lower)) { $itemsByName[$lower] = $item }
+}
+
+$enchantsByEffectId = @{}
+$enchantsBySlug = @{}
+$enchantsByName = @{}
+foreach ($enc in $db['enchants']) {
+    $eid = [int]$enc['effectId']
+    $enchantsByEffectId[$eid] = $enc
+    $name = [string]$enc['name']
+    $slug = To-Slug $name
+    foreach ($candidate in @($slug, ($slug -replace '^enchant_', ''))) {
+        if ($candidate) {
+            if (-not $enchantsBySlug.ContainsKey($candidate)) { $enchantsBySlug[$candidate] = New-Object System.Collections.ArrayList }
+            [void]$enchantsBySlug[$candidate].Add($enc)
+        }
+    }
+    $lower = $name.ToLowerInvariant()
+    if ($lower -and -not $enchantsByName.ContainsKey($lower)) { $enchantsByName[$lower] = $enc }
+}
+
+$consumablesById = @{}
+$consumablesBySlug = @{}
+$consumablesByName = @{}
+foreach ($c in $db['consumables']) {
+    $cid = [int]$c['id']
+    $consumablesById[$cid] = $c
+    $name = [string]$c['name']
+    $slug = To-Slug $name
+    if ($slug -and -not $consumablesBySlug.ContainsKey($slug)) { $consumablesBySlug[$slug] = $c }
+    $lower = $name.ToLowerInvariant()
+    if ($lower -and -not $consumablesByName.ContainsKey($lower)) { $consumablesByName[$lower] = $c }
+}
+# Some items used as consumables/weapon imbues also live in items
+foreach ($item in $db['items']) {
+    $cid = [int]$item['id']
+    if (-not $consumablesById.ContainsKey($cid)) {
+        $name = [string]$item['name']
+        $slug = To-Slug $name
+        if ($slug -and -not $consumablesBySlug.ContainsKey($slug)) { $consumablesBySlug[$slug] = $item }
+    }
+}
+
+Write-Host ("      Indexed {0} items, {1} enchants, {2} consumables, {3} zones." -f $itemsById.Count, $enchantsByEffectId.Count, $consumablesById.Count, $zonesById.Count)
+
+function Get-ItemIlvl($item) {
+    if ($item.ContainsKey('scalingOptions') -and $item['scalingOptions'].ContainsKey('0')) {
+        $s0 = $item['scalingOptions']['0']
+        if ($s0.ContainsKey('ilvl')) { return [int]$s0['ilvl'] }
+    }
+    return 0
+}
+
+function Get-ItemStatsSummary($item) {
+    $parts = New-Object System.Collections.ArrayList
+    if ($item.ContainsKey('scalingOptions') -and $item['scalingOptions'].ContainsKey('0')) {
+        $s0 = $item['scalingOptions']['0']
+        if ($s0.ContainsKey('unroundedDps') -and [double]$s0['unroundedDps'] -gt 0) {
+            [void]$parts.Add(('{0:N1} DPS' -f [double]$s0['unroundedDps']))
+        }
+        if ($s0.ContainsKey('stats') -and $s0['stats']) {
+            foreach ($k in $s0['stats'].Keys) {
+                $idx = [int]$k
+                $val = [int]$s0['stats'][$k]
+                if ($val -ne 0 -and $StatLabels.ContainsKey($idx)) {
+                    [void]$parts.Add(('+{0} {1}' -f $val, $StatLabels[$idx]))
+                }
+            }
+        }
+    }
+    if ($item.ContainsKey('itemEffects') -and $item['itemEffects']) {
+        foreach ($ef in $item['itemEffects']) {
+            if ($ef.ContainsKey('buffName') -and $ef['buffName']) {
+                $bn = [string]$ef['buffName'] -replace '\s*\(\d+\)$', ''
+                if ($bn) { [void]$parts.Add("Effect: $bn") }
+                break
+            }
+        }
+    }
+    if ($parts.Count -eq 0) { return '' }
+    return ($parts[0..([Math]::Min(5, $parts.Count - 1))] -join ' | ')
+}
+
+function Resolve-ItemSource($item) {
+    if (-not $item.ContainsKey('sources') -or -not $item['sources'] -or $item['sources'].Count -eq 0) {
+        return @{ sourceType = 'Other'; zoneName = 'World / Unknown'; bossName = ''; sourceText = 'World / Unknown' }
+    }
+    # Prefer Raid drop > Dungeon drop > Quest > Reputation > Crafted > Vendor
+    $best = $null
+    $bestScore = -1
+    foreach ($src in $item['sources']) {
+        $candidate = $null
+        $score = 0
+        if ($src.ContainsKey('drop')) {
+            $d = $src['drop']
+            $zName = if ($d.ContainsKey('zoneId') -and $zonesById.ContainsKey([int]$d['zoneId'])) { $zonesById[[int]$d['zoneId']] } else { '' }
+            $npcName = if ($d.ContainsKey('npcId') -and $npcsById.ContainsKey([int]$d['npcId'])) { [string]$npcsById[[int]$d['npcId']]['name'] } elseif ($d.ContainsKey('otherName')) { [string]$d['otherName'] } else { '' }
+            $isRaid = $RaidZoneNames -contains $zName
+            $score = if ($isRaid) { 100 } elseif ($zName) { 80 } else { 40 }
+            $sType = if ($isRaid) { 'Raid' } elseif ($zName) { 'Dungeon' } else { 'World Drop' }
+            $txt = if ($zName -and $npcName) { "$zName - $npcName" } elseif ($zName) { $zName } elseif ($npcName) { $npcName } else { 'World Drop' }
+            $candidate = @{ sourceType = $sType; zoneName = $(if ($zName) { $zName } else { 'World Drop' }); bossName = $npcName; sourceText = $txt }
+        } elseif ($src.ContainsKey('quest')) {
+            $q = $src['quest']
+            $qName = if ($q.ContainsKey('name')) { [string]$q['name'] } else { 'Quest' }
+            $zName = if ($q.ContainsKey('zoneId') -and $zonesById.ContainsKey([int]$q['zoneId'])) { $zonesById[[int]$q['zoneId']] } else { 'Quest' }
+            $score = 70
+            $candidate = @{ sourceType = 'Quest'; zoneName = $zName; bossName = $qName; sourceText = "Quest: $qName ($zName)" }
+        } elseif ($src.ContainsKey('rep')) {
+            $r = $src['rep']
+            $fName = if ($r.ContainsKey('factionId') -and $factionsById.ContainsKey([int]$r['factionId'])) { $factionsById[[int]$r['factionId']] } else { 'Reputation' }
+            $score = 65
+            $candidate = @{ sourceType = 'Reputation'; zoneName = $fName; bossName = 'Quartermaster'; sourceText = "Rep: $fName" }
+        } elseif ($src.ContainsKey('crafted')) {
+            $c = $src['crafted']
+            $prof = if ($c.ContainsKey('profession') -and $ProfessionMap.ContainsKey([int]$c['profession'])) { $ProfessionMap[[int]$c['profession']] } else { 'Crafted' }
+            $score = 60
+            $candidate = @{ sourceType = 'Crafted'; zoneName = "Crafted ($prof)"; bossName = $prof; sourceText = "Crafted - $prof" }
+        } elseif ($src.ContainsKey('soldBy')) {
+            $sb = $src['soldBy']
+            $npc = if ($sb.ContainsKey('npcName')) { [string]$sb['npcName'] } else { 'Vendor' }
+            $zName = if ($sb.ContainsKey('zoneId') -and $zonesById.ContainsKey([int]$sb['zoneId'])) { $zonesById[[int]$sb['zoneId']] } else { 'Vendor' }
+            $score = 50
+            $candidate = @{ sourceType = 'Vendor'; zoneName = $zName; bossName = $npc; sourceText = "Vendor: $npc ($zName)" }
+        }
+        if ($candidate -and $score -gt $bestScore) {
+            $best = $candidate
+            $bestScore = $score
+        }
+    }
+    if ($best) { return $best }
+    return @{ sourceType = 'Other'; zoneName = 'World / Special'; bossName = ''; sourceText = 'World / Special' }
+}
+
+function Format-ResolvedItem($item, $suffix = $null, [string]$origin = 'wowsims') {
+    if (-not $item) { return $null }
+    $src = Resolve-ItemSource $item
+    $name = [string]$item['name']
+    if ($suffix) { $name = "$name $($suffix['name'])" }
+    $id = [int]$item['id']
+    return [ordered]@{
+        id           = $id
+        name         = $name
+        icon         = [string]$item['icon']
+        quality      = [int]$item['quality']
+        ilvl         = (Get-ItemIlvl $item)
+        phase        = $(if ($item.ContainsKey('phase')) { [int]$item['phase'] } else { 1 })
+        sourceType   = $src.sourceType
+        zoneName     = $src.zoneName
+        bossName     = $src.bossName
+        sourceText   = $src.sourceText
+        statsSummary = (Get-ItemStatsSummary $item)
+        origin       = $origin
+    }
+}
+
+function Format-ResolvedEnchant($enc, [string]$origin = 'wowsims') {
+    if (-not $enc) { return $null }
+    return [ordered]@{
+        effectId = [int]$enc['effectId']
+        name     = [string]$enc['name']
+        icon     = [string]$enc['icon']
+        spellId  = $(if ($enc.ContainsKey('spellId')) { [int]$enc['spellId'] } else { 0 })
+        origin   = $origin
+    }
+}
+
+function Format-ResolvedConsumable($con, [string]$origin = 'wowsims') {
+    if (-not $con) { return $null }
+    $cid = [int]$con['id']
+    $cname = ([string]$con['name']).ToLowerInvariant()
+    $icon = if ($con.ContainsKey('icon') -and $con['icon']) {
+        [string]$con['icon']
+    } elseif ($itemIconsById.ContainsKey($cid)) {
+        $itemIconsById[$cid]
+    } elseif ($itemsById.ContainsKey($cid) -and $itemsById[$cid].ContainsKey('icon') -and $itemsById[$cid]['icon']) {
+        [string]$itemsById[$cid]['icon']
+    } elseif ($itemIconsByName.ContainsKey($cname)) {
+        $itemIconsByName[$cname]
+    } else {
+        'inv_potion_51'
+    }
+    return [ordered]@{
+        id     = $cid
+        name   = [string]$con['name']
+        icon   = $icon
+        origin = $origin
+    }
+}
+
+$Script:UnresolvedItems = New-Object System.Collections.Generic.HashSet[string]
+$Script:UnresolvedEnchants = New-Object System.Collections.Generic.HashSet[string]
+
+function Resolve-ItemSlug([string]$Slug) {
+    $s = $Slug.Trim().ToLowerInvariant()
+    if (-not $s) { return $null }
+
+    # Check explicit _ilvlNN suffix
+    $targetIlvl = $null
+    if ($s -match '^(.+)_ilvl(\d+)$') {
+        $s = $Matches[1]
+        $targetIlvl = [int]$Matches[2]
+    }
+    # Check explicit numeric ID suffix e.g. item_slug_12345
+    $targetId = $null
+    if ($s -match '^(.+)_(\d{3,6})$' -and $itemsById.ContainsKey([int]$Matches[2])) {
+        return $itemsById[[int]$Matches[2]]
+    }
+    if ($s -match '^\d+$' -and $itemsById.ContainsKey([int]$s)) {
+        return $itemsById[[int]$s]
+    }
+    if ($itemsBySlug.ContainsKey($s)) {
+        $list = $itemsBySlug[$s]
+        if ($targetIlvl) {
+            foreach ($cand in $list) {
+                if ((Get-ItemIlvl $cand) -eq $targetIlvl) { return $cand }
+            }
+        }
+        # Prefer phase 1 / highest ilvl
+        $sorted = @($list | Sort-Object { Get-ItemIlvl $_ } -Descending)
+        return $sorted[0]
+    }
+    [void]$Script:UnresolvedItems.Add($Slug)
+    return $null
+}
+
+function Resolve-EnchantSlug([string]$Slug) {
+    $s = $Slug.Trim().ToLowerInvariant()
+    if (-not $s) { return $null }
+
+    $targetEid = $null
+    if ($s -match '^(.+)_(\d{3,6})$') {
+        $eid = [int]$Matches[2]
+        if ($enchantsByEffectId.ContainsKey($eid)) { return $enchantsByEffectId[$eid] }
+        $s = $Matches[1]
+    }
+    if ($s -match '^\d+$' -and $enchantsByEffectId.ContainsKey([int]$s)) {
+        return $enchantsByEffectId[[int]$s]
+    }
+    foreach ($try in @($s, ($s -replace '^enchant_', ''))) {
+        if ($enchantsBySlug.ContainsKey($try)) {
+            return $enchantsBySlug[$try][0]
+        }
+    }
+    [void]$Script:UnresolvedEnchants.Add($Slug)
+    return $null
+}
+
+function Resolve-ConsumableSlug([string]$Slug) {
+    $s = $Slug.Trim().ToLowerInvariant()
+    if (-not $s -or $s -eq 'none') { return $null }
+    if ($s -match '^\d+$') {
+        $cid = [int]$s
+        if ($consumablesById.ContainsKey($cid)) { return $consumablesById[$cid] }
+        if ($itemsById.ContainsKey($cid)) { return $itemsById[$cid] }
+    }
+    if ($consumablesBySlug.ContainsKey($s)) { return $consumablesBySlug[$s] }
+    if ($itemsBySlug.ContainsKey($s)) { return $itemsBySlug[$s][0] }
+    return $null
+}
+
+function Parse-SimlGearLines([string[]]$Lines) {
+    $slots = [ordered]@{}
+    foreach ($line in $Lines) {
+        $clean = ($line -replace '//.*$', '').Trim()
+        if (-not $clean) { continue }
+        $tokens = $clean -split '\s+'
+        if ($tokens.Count -lt 2) { continue }
+        $slot = $tokens[0].ToLowerInvariant()
+        if ($SlotNames -notcontains $slot) { continue }
+        $rest = ($tokens[1..($tokens.Count - 1)] -join ' ')
+        $parts = $rest -split '\s*\+\s*', 2
+        $itemExpr = $parts[0].Trim()
+        $enchantExpr = if ($parts.Count -gt 1) { $parts[1].Trim() } else { '' }
+
+        $itemTokens = $itemExpr -split '\s+'
+        $itemSlug = $itemTokens[0]
+        $suffix = $null
+        if ($itemTokens.Count -gt 1) {
+            $sufSlug = $itemTokens[1].ToLowerInvariant()
+            if ($sufSlug -match '^(.+)_(\d+)$' -and $randomSuffixesById.ContainsKey([int]$Matches[2])) {
+                $suffix = $randomSuffixesById[[int]$Matches[2]]
+            } elseif ($randomSuffixesBySlug.ContainsKey($sufSlug)) {
+                $suffix = $randomSuffixesBySlug[$sufSlug]
+            }
+        }
+        $itemObj = Resolve-ItemSlug $itemSlug
+        $encObj = if ($enchantExpr) { Resolve-EnchantSlug $enchantExpr } else { $null }
+        if ($itemObj) {
+            $slots[$slot] = [ordered]@{
+                item    = (Format-ResolvedItem $itemObj $suffix 'wowsims')
+                enchant = $(if ($encObj) { Format-ResolvedEnchant $encObj 'wowsims' } else { $null })
+                alts    = @()
+                note    = ''
+                lootPrio = ''
+            }
+        }
+    }
+    return $slots
+}
+
+function Parse-JsonGear($GearObj) {
+    $slots = [ordered]@{}
+    if (-not $GearObj -or -not $GearObj.ContainsKey('items')) { return $slots }
+    $arr = $GearObj['items']
+    for ($i = 0; $i -lt [Math]::Min($arr.Count, $SlotNames.Count); $i++) {
+        $entry = $arr[$i]
+        if (-not $entry -or -not $entry.ContainsKey('id')) { continue }
+        $id = [int]$entry['id']
+        if ($id -le 0 -or -not $itemsById.ContainsKey($id)) { continue }
+        $itemObj = $itemsById[$id]
+        $suffix = $null
+        if ($entry.ContainsKey('randomSuffix') -and $entry['randomSuffix']) {
+            $rsId = [int]$entry['randomSuffix']
+            if ($randomSuffixesById.ContainsKey($rsId)) { $suffix = $randomSuffixesById[$rsId] }
+        }
+        $encObj = $null
+        if ($entry.ContainsKey('enchant') -and $entry['enchant']) {
+            $eid = [int]$entry['enchant']
+            if ($enchantsByEffectId.ContainsKey($eid)) { $encObj = $enchantsByEffectId[$eid] }
+        }
+        $slots[$SlotNames[$i]] = [ordered]@{
+            item     = (Format-ResolvedItem $itemObj $suffix 'wowsims')
+            enchant  = $(if ($encObj) { Format-ResolvedEnchant $encObj 'wowsims' } else { $null })
+            alts     = @()
+            note     = ''
+            lootPrio = ''
+        }
+    }
+    return $slots
+}
+
+function Parse-SimlDocument([string]$Text) {
+    $res = @{
+        talents     = ''
+        uses        = @()
+        gearLines   = New-Object System.Collections.ArrayList
+        consumables = [ordered]@{}
+    }
+    $lines = $Text -split "`r?`n"
+    $section = ''
+    foreach ($rawLine in $lines) {
+        $noComment = ($rawLine -replace '//.*$', '')
+        $trimmed = $noComment.Trim()
+        if (-not $trimmed) { continue }
+
+        if ($trimmed -match '^talents\s+"([^"]+)"') {
+            $res.talents = $Matches[1]
+            continue
+        }
+        if ($trimmed -match '^use\s+"([^"]+)"') {
+            $res.uses += $Matches[1]
+            continue
+        }
+        if ($trimmed -match '^([a-zA-Z0-9_]+):$') {
+            $section = $Matches[1].ToLowerInvariant()
+            continue
+        }
+        if ($rawLine -notmatch '^\s' -and $trimmed -match '^(siml|spec|talents|use)\b') {
+            $section = ''
+            continue
+        }
+        if ($rawLine -notmatch '^\s' -and $trimmed -match '^[a-z0-9_]+\s+[a-z0-9_]+') {
+            # Standalone .gear.siml file has no "gear:" header
+            if ($SlotNames -contains (($trimmed -split '\s+')[0].ToLowerInvariant())) {
+                [void]$res.gearLines.Add($trimmed)
+                continue
+            }
+        }
+
+        if ($section -eq 'gear') {
+            [void]$res.gearLines.Add($trimmed)
+        } elseif ($section -eq 'consumables') {
+            if ($trimmed -match '^([a-z_]+)\s+(.+)$') {
+                $key = $Matches[1].ToLowerInvariant()
+                $vals = $Matches[2] -split '\s*,\s*'
+                $resolvedList = @()
+                foreach ($v in $vals) {
+                    $cObj = Resolve-ConsumableSlug $v
+                    if ($cObj) { $resolvedList += (Format-ResolvedConsumable $cObj 'wowsims') }
+                }
+                if ($resolvedList.Count -gt 0) {
+                    if ($key -in @('elixir', 'extra')) {
+                        $res.consumables[$key] = $resolvedList
+                    } else {
+                        $res.consumables[$key] = $resolvedList[0]
+                    }
+                }
+            }
+        }
+    }
+    return $res
+}
+
+function Parse-PresetsTsConsumables([string]$TsText) {
+    $cons = [ordered]@{}
+    # Find DefaultConsumables or *Consumables ConsumesSpec.create({ ... })
+    $m = [regex]::Match($TsText, 'ConsumesSpec\.create\(\s*\{([\s\S]*?)\}\s*\)')
+    if (-not $m.Success) { return $cons }
+    $body = $m.Groups[1].Value
+
+    $singleMap = @{
+        'flaskId'         = 'flask'
+        'foodId'          = 'food'
+        'conjuredId'      = 'conjured'
+        'explosiveId'     = 'explosive'
+        'mhImbueId'       = 'mh_imbue'
+        'mhWeaponImbueId' = 'mh_imbue'
+        'ohImbueId'       = 'oh_imbue'
+        'ohWeaponImbueId' = 'oh_imbue'
+        'resourcePotId'   = 'resource_pot'
+        'offensivePotId'  = 'offensive_pot'
+    }
+    foreach ($prop in $singleMap.Keys) {
+        $pm = [regex]::Match($body, "$prop\s*:\s*Consumables\.(\w+)\.id")
+        if ($pm.Success) {
+            $cname = $pm.Groups[1].Value
+            if ($consumableConstToId.ContainsKey($cname)) {
+                $cid = $consumableConstToId[$cname]
+                $cObj = if ($consumablesById.ContainsKey($cid)) { $consumablesById[$cid] } elseif ($itemsById.ContainsKey($cid)) { $itemsById[$cid] } else { $null }
+                if ($cObj) { $cons[$singleMap[$prop]] = Format-ResolvedConsumable $cObj 'wowsims' }
+            }
+        }
+    }
+    foreach ($arrProp in @(@('elixirIds', 'elixir'), @('extraIds', 'extra'))) {
+        $am = [regex]::Match($body, "$($arrProp[0])\s*:\s*\[([\s\S]*?)\]")
+        if ($am.Success) {
+            $arr = @()
+            foreach ($cm in [regex]::Matches($am.Groups[1].Value, 'Consumables\.(\w+)\.id')) {
+                $cname = $cm.Groups[1].Value
+                if ($consumableConstToId.ContainsKey($cname)) {
+                    $cid = $consumableConstToId[$cname]
+                    $cObj = if ($consumablesById.ContainsKey($cid)) { $consumablesById[$cid] } elseif ($itemsById.ContainsKey($cid)) { $itemsById[$cid] } else { $null }
+                    if ($cObj) { $arr += Format-ResolvedConsumable $cObj 'wowsims' }
+                }
+            }
+            if ($arr.Count -gt 0) { $cons[$arrProp[1]] = $arr }
+        }
+    }
+    return $cons
+}
+
+function Classify-Phase([string]$Label, $Slots) {
+    $l = $Label.ToLowerInvariant()
+    if ($l -match 'pre[-_ ]?(raid|bis)|budget|cheap') {
+        if ($l -match 'budget|cheap') { return 'Pre-Raid (Budget)' }
+        return 'Pre-Raid'
+    }
+    if ($l -match '\bp1\b|phase\s*1|\bphase1\b') { return 'Phase 1' }
+    if ($Slots -and $Slots.Count -gt 0) {
+        foreach ($slotKey in $Slots.Keys) {
+            $s = $Slots[$slotKey]
+            if ($s.item -and $s.item.sourceType -eq 'Raid') { return 'Phase 1' }
+        }
+    }
+    return 'Pre-Raid'
+}
+
+Write-Host '[3/5] Discovering specs and fetching presets from wowsims/forever...'
+$specPaths = @{}
+foreach ($node in $treeInfo['tree']) {
+    if ($node['type'] -ne 'blob') { continue }
+    $p = [string]$node['path']
+    if ($p -match '^ui/specs/([^/]+/[^/]+)/(.+)$') {
+        $sid = $Matches[1]
+        if (-not $specPaths.ContainsKey($sid)) { $specPaths[$sid] = New-Object System.Collections.ArrayList }
+        [void]$specPaths[$sid].Add($p)
+    }
+}
+
+$specsOut = New-Object System.Collections.ArrayList
+$totalPresets = 0
+$totalGearItems = 0
+
+foreach ($sid in ($specPaths.Keys | Sort-Object)) {
+    $files = $specPaths[$sid]
+    if (($files -notcontains "ui/specs/$sid/spec.ts") -and ($files -notcontains "ui/specs/$sid/presets.ts")) { continue }
+    if ($sid -match '/shared$') { continue }
+    $meta = if ($SpecCatalog.ContainsKey($sid)) {
+        $SpecCatalog[$sid]
+    } else {
+        $parts = $sid -split '/'
+        @{ classKey = $parts[0]; className = (To-TitleLabel $parts[0]); specName = (To-TitleLabel $parts[1]); role = 'DPS' }
+    }
+    $presetsTs = ''
+    if ($files -contains "ui/specs/$sid/presets.ts") {
+        $presetsTs = Fetch-Text ($RawBase + "ui/specs/$sid/presets.ts")
+    }
+
+    # Parse presets.ts labels for gear files, talents, and consumes
+    $gearLabelMap = @{}
+    foreach ($gm in [regex]::Matches($presetsTs, "import\s+(\w+)\s+from\s+['""]\./(gear_sets/[^'""]+)['""]")) {
+        $varName = $gm.Groups[1].Value
+        $relPath = $gm.Groups[2].Value
+        $lm = [regex]::Match($presetsTs, "makePresetGear\(\s*['""]([^'""]+)['""]\s*,\s*$varName(?:\s*,\s*\{[^}]*group\s*:\s*['""]([^'""]+)['""])?")
+        if ($lm.Success) {
+            $lbl = $lm.Groups[1].Value
+            if ($lm.Groups[2].Success -and $lm.Groups[2].Value) {
+                $lbl = "$($lm.Groups[2].Value) - $lbl"
+            }
+            $gearLabelMap["ui/specs/$sid/$relPath"] = $lbl
+        }
+    }
+
+    $talentsList = New-Object System.Collections.ArrayList
+    foreach ($tm in [regex]::Matches($presetsTs, "makePresetTalents\(\s*['""]([^'""]+)['""]\s*,\s*SavedTalents\.create\(\s*\{\s*talentsString\s*:\s*['""]([^'""]+)['""]")) {
+        [void]$talentsList.Add([ordered]@{ name = $tm.Groups[1].Value; talents = $tm.Groups[2].Value })
+    }
+
+    $defaultConsumes = Parse-PresetsTsConsumables $presetsTs
+
+    # Parse defaults.siml (+ any `use "..."`)
+    $defaultsSimlPath = "ui/specs/$sid/defaults.siml"
+    $defaultsParsed = $null
+    if ($files -contains $defaultsSimlPath) {
+        $defaultsParsed = Parse-SimlDocument (Fetch-Text ($RawBase + $defaultsSimlPath))
+        foreach ($u in $defaultsParsed.uses) {
+            $uPath = "ui/specs/$sid/$u"
+            if ($files -contains $uPath) {
+                $sub = Parse-SimlDocument (Fetch-Text ($RawBase + $uPath))
+                if (-not $defaultsParsed.talents -and $sub.talents) { $defaultsParsed.talents = $sub.talents }
+                if ($defaultsParsed.gearLines.Count -eq 0 -and $sub.gearLines.Count -gt 0) { $defaultsParsed.gearLines = $sub.gearLines }
+                if ($defaultsParsed.consumables.Count -eq 0 -and $sub.consumables.Count -gt 0) { $defaultsParsed.consumables = $sub.consumables }
+            }
+        }
+        if ($defaultsParsed.talents -and $talentsList.Count -eq 0) {
+            [void]$talentsList.Add([ordered]@{ name = 'Default'; talents = $defaultsParsed.talents })
+        }
+        if ($defaultsParsed.consumables.Count -gt 0) {
+            foreach ($ck in $defaultsParsed.consumables.Keys) {
+                $defaultConsumes[$ck] = $defaultsParsed.consumables[$ck]
+            }
+        }
+    }
+
+    # Parse builds/*.siml and builds/*.build.json for talents
+    foreach ($f in $files) {
+        if ($f -match '/builds/([^/]+)\.siml$') {
+            $bParsed = Parse-SimlDocument (Fetch-Text ($RawBase + $f))
+            if ($bParsed.talents) {
+                $bName = To-TitleLabel $Matches[1]
+                if (-not ($talentsList | Where-Object { $_.talents -eq $bParsed.talents })) {
+                    [void]$talentsList.Add([ordered]@{ name = $bName; talents = $bParsed.talents })
+                }
+            }
+        } elseif ($f -match '/builds/([^/]+)\.build\.json$') {
+            $bJson = Parse-FastJson (Fetch-Text ($RawBase + $f))
+            $bName = To-TitleLabel $Matches[1]
+            if ($bJson.ContainsKey('player') -and $bJson['player'].ContainsKey('talentsString')) {
+                $ts = [string]$bJson['player']['talentsString']
+                if ($ts -and -not ($talentsList | Where-Object { $_.talents -eq $ts })) {
+                    [void]$talentsList.Add([ordered]@{ name = $bName; talents = $ts })
+                }
+            }
+        }
+    }
+
+    # Collect gear presets from gear_sets/* and defaults.siml gear: block
+    $presetsList = New-Object System.Collections.ArrayList
+    $gearFiles = @($files | Where-Object { $_ -match '/gear_sets/.*\.(gear\.siml|gear\.json)$' } | Sort-Object)
+    $labelCounts = @{}
+    foreach ($gf in $gearFiles) {
+        $l = if ($gearLabelMap.ContainsKey($gf)) { $gearLabelMap[$gf] } else { To-TitleLabel (Split-Path -Leaf $gf) }
+        $labelCounts[$l] = $(if ($labelCounts.ContainsKey($l)) { $labelCounts[$l] + 1 } else { 1 })
+    }
+    foreach ($gf in $gearFiles) {
+        $raw = Fetch-Text ($RawBase + $gf)
+        $slots = $null
+        if ($gf.EndsWith('.gear.siml')) {
+            $parsed = Parse-SimlDocument $raw
+            $slots = Parse-SimlGearLines $parsed.gearLines
+        } else {
+            $gJson = Parse-FastJson $raw
+            $slots = Parse-JsonGear $gJson
+        }
+        if ($slots -and $slots.Count -gt 0) {
+            $fileName = Split-Path -Leaf $gf
+            $mapped = if ($gearLabelMap.ContainsKey($gf)) { $gearLabelMap[$gf] } else { '' }
+            $label = if ($mapped -and $labelCounts[$mapped] -eq 1) { $mapped } else { To-TitleLabel $fileName }
+            $phase = Classify-Phase $label $slots
+            $totalPresets++
+            $totalGearItems += $slots.Count
+            [void]$presetsList.Add([ordered]@{
+                id          = (To-Slug ($sid + '_' + $label))
+                name        = $label
+                phase       = $phase
+                talents     = $(if ($talentsList.Count -gt 0) { $talentsList[0].talents } else { '' })
+                note        = ''
+                origin      = 'wowsims'
+                slots       = $slots
+                consumables = $defaultConsumes
+            })
+        }
+    }
+
+    $hasDefaultNamed = @($presetsList | Where-Object { $_.name -match '^Default' }).Count -gt 0
+    if ((-not $hasDefaultNamed -or $presetsList.Count -eq 0) -and $defaultsParsed -and $defaultsParsed.gearLines.Count -gt 0) {
+        $slots = Parse-SimlGearLines $defaultsParsed.gearLines
+        if ($slots.Count -gt 0) {
+            $phase = Classify-Phase 'Default' $slots
+            $totalPresets++
+            $totalGearItems += $slots.Count
+            $presetsList.Insert(0, [ordered]@{
+                id          = (To-Slug ($sid + '_default'))
+                name        = 'Default BiS'
+                phase       = $phase
+                talents     = $(if ($talentsList.Count -gt 0) { $talentsList[0].talents } else { '' })
+                note        = 'From defaults.siml'
+                origin      = 'wowsims'
+                slots       = $slots
+                consumables = $defaultConsumes
+            })
+        }
+    }
+
+    [void]$specsOut.Add([ordered]@{
+        id                 = $sid
+        classKey           = $meta.classKey
+        className          = $meta.className
+        specName           = $meta.specName
+        role               = $meta.role
+        wowsimsUrl         = "https://www.wowsims.com/forever/$sid/"
+        note               = ''
+        talents            = @($talentsList)
+        defaultConsumables = $defaultConsumes
+        presets            = $presetsList
+    })
+}
+
+Write-Host '[4/5] Merging custom guild overrides (data/overrides.json)...'
+$overridesPath = Join-Path $ProjectRoot 'data\overrides.json'
+$overridesMeta = @{ guildName = "OrgrimmarBanden's War Room"; raidLaunchDate = '2026-12-09'; announcement = '' }
+if (Test-Path $overridesPath) {
+    $ov = Parse-FastJson ([System.IO.File]::ReadAllText($overridesPath, $Script:Utf8NoBom))
+    if ($ov.ContainsKey('meta')) { $overridesMeta = $ov['meta'] }
+    if ($ov.ContainsKey('specOverrides')) {
+        foreach ($specId in $ov['specOverrides'].Keys) {
+            $specOv = $ov['specOverrides'][$specId]
+            $targetSpec = $specsOut | Where-Object { $_.id -eq $specId } | Select-Object -First 1
+            if (-not $targetSpec) { continue }
+            if ($specOv.ContainsKey('note') -and $specOv['note']) { $targetSpec.note = [string]$specOv['note'] }
+            if ($specOv.ContainsKey('presets')) {
+                foreach ($pName in $specOv['presets'].Keys) {
+                    $pOv = $specOv['presets'][$pName]
+                    $existingPreset = $targetSpec.presets | Where-Object { $_.name -eq $pName } | Select-Object -First 1
+                    if (-not $existingPreset) {
+                        $newSlots = [ordered]@{}
+                        $ovCons = [ordered]@{}
+                        foreach ($ck in $targetSpec.defaultConsumables.Keys) { $ovCons[$ck] = $targetSpec.defaultConsumables[$ck] }
+                        $existingPreset = [ordered]@{
+                            id          = (To-Slug ($specId + '_' + $pName))
+                            name        = $pName
+                            phase       = $(if ($pOv.ContainsKey('phase')) { [string]$pOv['phase'] } else { 'Pre-Raid' })
+                            talents     = $(if ($pOv.ContainsKey('talents')) { [string]$pOv['talents'] } else { '' })
+                            note        = $(if ($pOv.ContainsKey('note')) { [string]$pOv['note'] } else { '' })
+                            origin      = 'custom'
+                            slots       = $newSlots
+                            consumables = $ovCons
+                        }
+                        [void]$targetSpec.presets.Add($existingPreset)
+                        $totalPresets++
+                    }
+                    if ($pOv.ContainsKey('talents') -and $pOv['talents']) { $existingPreset.talents = [string]$pOv['talents'] }
+                    if ($pOv.ContainsKey('note') -and $pOv['note']) { $existingPreset.note = [string]$pOv['note'] }
+
+                    if ($pOv.ContainsKey('slots')) {
+                        foreach ($slotKey in $pOv['slots'].Keys) {
+                            $sOv = $pOv['slots'][$slotKey]
+                            $resolvedItem = $null
+                            if ($sOv.ContainsKey('itemId') -and $itemsById.ContainsKey([int]$sOv['itemId'])) {
+                                $resolvedItem = Format-ResolvedItem $itemsById[[int]$sOv['itemId']] $null 'custom'
+                            } elseif ($sOv.ContainsKey('itemName')) {
+                                $lname = ([string]$sOv['itemName']).ToLowerInvariant()
+                                if ($itemsByName.ContainsKey($lname)) {
+                                    $resolvedItem = Format-ResolvedItem $itemsByName[$lname] $null 'custom'
+                                } else {
+                                    $resolvedItem = [ordered]@{
+                                        id = 0; name = [string]$sOv['itemName']; icon = 'inv_misc_questionmark'; quality = 3; ilvl = 0
+                                        phase = 1; sourceType = 'Custom'; zoneName = 'Guild Override'; bossName = ''; sourceText = 'Guild Override'
+                                        statsSummary = ''; origin = 'custom'
+                                    }
+                                }
+                            }
+                            $resolvedEnc = $null
+                            if ($sOv.ContainsKey('enchantName') -and $sOv['enchantName']) {
+                                $ename = ([string]$sOv['enchantName']).ToLowerInvariant()
+                                if ($enchantsByName.ContainsKey($ename)) {
+                                    $resolvedEnc = Format-ResolvedEnchant $enchantsByName[$ename] 'custom'
+                                } else {
+                                    $resolvedEnc = [ordered]@{ effectId = 0; name = [string]$sOv['enchantName']; icon = 'spell_holy_greaterheal'; spellId = 0; origin = 'custom' }
+                                }
+                            }
+                            if ($resolvedItem -or $existingPreset.slots.Contains($slotKey)) {
+                                $cur = if ($existingPreset.slots.Contains($slotKey)) { $existingPreset.slots[$slotKey] } else {
+                                    [ordered]@{ item = $null; enchant = $null; alts = @(); note = ''; lootPrio = '' }
+                                }
+                                if ($resolvedItem) { $cur.item = $resolvedItem }
+                                if ($resolvedEnc) { $cur.enchant = $resolvedEnc }
+                                if ($sOv.ContainsKey('note')) { $cur.note = [string]$sOv['note'] }
+                                if ($sOv.ContainsKey('lootPrio')) { $cur.lootPrio = [string]$sOv['lootPrio'] }
+                                if ($sOv.ContainsKey('alts') -and $sOv['alts']) {
+                                    $customAlts = @()
+                                    foreach ($altEntry in $sOv['alts']) {
+                                        $altName = if ($altEntry -is [string]) { $altEntry } elseif ($altEntry.ContainsKey('itemName')) { [string]$altEntry['itemName'] } else { '' }
+                                        if (-not $altName) { continue }
+                                        $al = $altName.ToLowerInvariant()
+                                        if ($itemsByName.ContainsKey($al)) {
+                                            $fmt = Format-ResolvedItem $itemsByName[$al] $null 'custom'
+                                            $fmt['badge'] = 'Guild Alt'
+                                            $customAlts += $fmt
+                                        } else {
+                                            $customAlts += [ordered]@{
+                                                id = 0; name = $altName; icon = 'inv_misc_questionmark'; quality = 3; ilvl = 0
+                                                phase = 1; sourceType = 'Custom'; zoneName = 'Guild Override'; bossName = ''; sourceText = 'Guild Override'
+                                                statsSummary = ''; origin = 'custom'; badge = 'Guild Alt'
+                                            }
+                                        }
+                                    }
+                                    if ($customAlts.Count -gt 0) { $cur.alts = $customAlts }
+                                }
+                                $existingPreset.slots[$slotKey] = $cur
+                            }
+                        }
+                    }
+
+                    if ($pOv.ContainsKey('consumables')) {
+                        $cOv = $pOv['consumables']
+                        $cMap = @{ flask='flask'; food='food'; resourcePot='resource_pot'; offensivePot='offensive_pot'; conjured='conjured'; mhImbue='mh_imbue'; ohImbue='oh_imbue'; explosive='explosive' }
+                        foreach ($k in $cMap.Keys) {
+                            if ($cOv.ContainsKey($k) -and $cOv[$k]) {
+                                $cn = ([string]$cOv[$k]).ToLowerInvariant()
+                                $cObj = if ($consumablesByName.ContainsKey($cn)) { Format-ResolvedConsumable $consumablesByName[$cn] 'custom' } else {
+                                    [ordered]@{ id = 0; name = [string]$cOv[$k]; icon = 'inv_potion_51'; origin = 'custom' }
+                                }
+                                $existingPreset.consumables[$cMap[$k]] = $cObj
+                            }
+                        }
+                        if ($cOv.ContainsKey('elixirs')) {
+                            $elArr = @()
+                            foreach ($en in $cOv['elixirs']) {
+                                $enl = ([string]$en).ToLowerInvariant()
+                                if ($consumablesByName.ContainsKey($enl)) { $elArr += Format-ResolvedConsumable $consumablesByName[$enl] 'custom' }
+                                else { $elArr += [ordered]@{ id = 0; name = [string]$en; icon = 'inv_potion_51'; origin = 'custom' } }
+                            }
+                            $existingPreset.consumables['elixir'] = $elArr
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+Write-Host '[4.5/5] Computing Pre-Raid Alt #1 & Alt #2 recommendations for every slot...'
+
+function Score-RawItemForSpec($item, $weights, [bool]$includeDps) {
+    $score = 0.0
+    if ($item.ContainsKey('scalingOptions') -and $item['scalingOptions'].ContainsKey('0')) {
+        $s0 = $item['scalingOptions']['0']
+        if ($includeDps -and $s0.ContainsKey('unroundedDps') -and [double]$s0['unroundedDps'] -gt 0 -and $weights.ContainsKey('dps')) {
+            $score += [double]$s0['unroundedDps'] * [double]$weights['dps']
+        }
+        if ($s0.ContainsKey('stats') -and $s0['stats']) {
+            foreach ($k in $s0['stats'].Keys) {
+                $ks = [string]$k
+                if ($weights.ContainsKey($ks)) {
+                    $score += [double]$s0['stats'][$k] * [double]$weights[$ks]
+                }
+            }
+        }
+        if ($s0.ContainsKey('ilvl')) { $score += [double]$s0['ilvl'] * 0.15 }
+    }
+    if ($item.ContainsKey('itemEffects') -and $item['itemEffects'] -and $item['itemEffects'].Count -gt 0) {
+        $score += 18.0
+    }
+    return $score
+}
+
+function Is-RaidSourceItem($item) {
+    if (-not $item.ContainsKey('sources') -or -not $item['sources']) { return $false }
+    $hasNonRaid = $false
+    $hasRaid = $false
+    foreach ($src in $item['sources']) {
+        if ($src.ContainsKey('drop') -and $src['drop'].ContainsKey('zoneId')) {
+            $zId = [int]$src['drop']['zoneId']
+            if ($zonesById.ContainsKey($zId) -and ($RaidZoneNames -contains $zonesById[$zId])) {
+                $hasRaid = $true
+                continue
+            }
+        }
+        $hasNonRaid = $true
+    }
+    return ($hasRaid -and -not $hasNonRaid)
+}
+
+$PairedSlot = @{
+    'finger1' = 'finger2'; 'finger2' = 'finger1'
+    'trinket1' = 'trinket2'; 'trinket2' = 'trinket1'
+    'main_hand' = 'off_hand'; 'off_hand' = 'main_hand'
+}
+
+foreach ($sp in $specsOut) {
+    $elig = if ($SpecEligibility.ContainsKey($sp.id)) { $SpecEligibility[$sp.id] } else { $null }
+    if (-not $elig) { continue }
+    foreach ($pr in $sp.presets) {
+        $isPreRaid = ($pr.phase -ne 'Phase 1')
+        foreach ($slotKey in @($pr.slots.Keys)) {
+            $sl = $pr.slots[$slotKey]
+            if (-not $sl -or -not $sl.item) { continue }
+            $bisItem = $sl.item
+            $bisRaw = if ($bisItem.id -and $itemsById.ContainsKey([int]$bisItem.id)) { $itemsById[[int]$bisItem.id] } else { $null }
+
+            $altsList = New-Object System.Collections.ArrayList
+            $seenIds = New-Object System.Collections.Generic.HashSet[string]
+            [void]$seenIds.Add([string]$bisItem.name.ToLowerInvariant())
+            if ($PairedSlot.ContainsKey($slotKey) -and $pr.slots.Contains($PairedSlot[$slotKey]) -and $pr.slots[$PairedSlot[$slotKey]].item) {
+                [void]$seenIds.Add([string]$pr.slots[$PairedSlot[$slotKey]].item.name.ToLowerInvariant())
+            }
+            if ($sl.alts) {
+                foreach ($ca in $sl.alts) {
+                    [void]$altsList.Add($ca)
+                    [void]$seenIds.Add([string]$ca.name.ToLowerInvariant())
+                }
+            }
+
+            # Priority 2: Sibling preset items for this same spec
+            if ($altsList.Count -lt 2) {
+                $siblings = @($sp.presets | Where-Object { $_.id -ne $pr.id } | Sort-Object { if ($_.phase -eq $pr.phase) { 0 } elseif ($_.phase -match 'Pre-Raid') { 1 } else { 2 } })
+                foreach ($sib in $siblings) {
+                    if ($altsList.Count -ge 2) { break }
+                    if ($sib.slots.Contains($slotKey) -and $sib.slots[$slotKey].item) {
+                        $cand = $sib.slots[$slotKey].item
+                        if ($isPreRaid -and $cand.sourceType -eq 'Raid') { continue }
+                        if ($slotKey -eq 'main_hand' -and $bisRaw -and $cand.id -and $itemsById.ContainsKey([int]$cand.id)) {
+                            $candRaw = $itemsById[[int]$cand.id]
+                            $bh = if ($bisRaw.ContainsKey('handType')) { [int]$bisRaw['handType'] } else { 0 }
+                            $ch = if ($candRaw.ContainsKey('handType')) { [int]$candRaw['handType'] } else { 0 }
+                            if (($bh -eq 4 -and $ch -ne 4) -or ($bh -in @(1,2) -and $ch -eq 4)) { continue }
+                        }
+                        $cn = $cand.name.ToLowerInvariant()
+                        if (-not $seenIds.Contains($cn)) {
+                            $copy = [ordered]@{}
+                            foreach ($ck in $cand.Keys) { $copy[$ck] = $cand[$ck] }
+                            $copy['badge'] = 'Sim Alt'
+                            [void]$altsList.Add($copy)
+                            [void]$seenIds.Add($cn)
+                        }
+                    }
+                }
+            }
+
+            # Priority 3: Score eligible Pre-Raid items from db.json
+            if ($altsList.Count -lt 2 -and $SlotItemTypeMap.ContainsKey($slotKey)) {
+                $targetType = $SlotItemTypeMap[$slotKey]
+                $pool = if ($itemsByType.ContainsKey($targetType)) { $itemsByType[$targetType] } else { @() }
+                $bisHand = if ($bisRaw -and $bisRaw.ContainsKey('handType')) { [int]$bisRaw['handType'] } else { 0 }
+                $bisWepType = if ($bisRaw -and $bisRaw.ContainsKey('weaponType')) { [int]$bisRaw['weaponType'] } else { 0 }
+                $bisRangedType = if ($bisRaw -and $bisRaw.ContainsKey('rangedWeaponType')) { [int]$bisRaw['rangedWeaponType'] } else { 0 }
+                $includeDps = ($slotKey -eq 'main_hand' -or $slotKey -eq 'off_hand' -or ($slotKey -eq 'ranged' -and $sp.id -eq 'hunter/dps'))
+
+                $scored = New-Object System.Collections.ArrayList
+                foreach ($cand in $pool) {
+                    $cNameLow = ([string]$cand['name']).ToLowerInvariant()
+                    if ($seenIds.Contains($cNameLow)) { continue }
+                    $cPhase = if ($cand.ContainsKey('phase')) { [int]$cand['phase'] } else { 1 }
+                    if ($cPhase -gt 1) { continue }
+                    $cQual = if ($cand.ContainsKey('quality')) { [int]$cand['quality'] } else { 1 }
+                    if ($cQual -lt 3) { continue }
+                    $cIlvl = Get-ItemIlvl $cand
+                    $cReqLvl = if ($cand.ContainsKey('reqLvl')) { [int]$cand['reqLvl'] } else { 0 }
+                    if ($cIlvl -lt 48 -and $cReqLvl -lt 45) { continue }
+                    if ($cand.ContainsKey('classAllowlist') -and $cand['classAllowlist'] -and $cand['classAllowlist'].Count -gt 0) {
+                        if ($cand['classAllowlist'] -notcontains $elig.classId) { continue }
+                    }
+                    if ($ArmorSlotItemTypes -contains $targetType) {
+                        $at = if ($cand.ContainsKey('armorType')) { [int]$cand['armorType'] } else { 0 }
+                        if ($at -gt 0 -and ($elig.armor -notcontains $at)) { continue }
+                    }
+                    if ($slotKey -eq 'main_hand') {
+                        $ht = if ($cand.ContainsKey('handType')) { [int]$cand['handType'] } else { 0 }
+                        $wt = if ($cand.ContainsKey('weaponType')) { [int]$cand['weaponType'] } else { 0 }
+                        if ($bisHand -eq 4) {
+                            if ($ht -ne 4) { continue }
+                        } elseif ($bisHand -in @(1,2)) {
+                            if ($ht -notin @(1,2)) { continue }
+                        }
+                        if ($wt -gt 0 -and ($elig.weapons -notcontains $wt)) { continue }
+                    } elseif ($slotKey -eq 'off_hand') {
+                        $ht = if ($cand.ContainsKey('handType')) { [int]$cand['handType'] } else { 0 }
+                        $wt = if ($cand.ContainsKey('weaponType')) { [int]$cand['weaponType'] } else { 0 }
+                        if ($bisWepType -eq 7) {
+                            if ($wt -ne 7) { continue }
+                        } elseif ($bisWepType -eq 5) {
+                            if ($wt -ne 5) { continue }
+                        } else {
+                            if ($ht -notin @(2,3)) { continue }
+                            if ($wt -gt 0 -and ($elig.weapons -notcontains $wt)) { continue }
+                        }
+                    } elseif ($slotKey -eq 'ranged') {
+                        $rwt = if ($cand.ContainsKey('rangedWeaponType')) { [int]$cand['rangedWeaponType'] } else { 0 }
+                        if ($bisRangedType -in @(6,7,8)) {
+                            if ($rwt -ne $bisRangedType) { continue }
+                        } elseif ($rwt -gt 0 -and ($elig.ranged -notcontains $rwt)) {
+                            continue
+                        }
+                    }
+                    if (Is-RaidSourceItem $cand) { continue }
+                    $sc = Score-RawItemForSpec $cand $elig.weights $includeDps
+                    if ($sc -le 0 -and $targetType -ne 14 -and $bisWepType -ne 7) { continue }
+                    [void]$scored.Add(@{ item = $cand; score = $sc })
+                }
+
+                $top = @($scored | Sort-Object { $_.score } -Descending | Select-Object -First 4)
+                foreach ($pick in $top) {
+                    if ($altsList.Count -ge 2) { break }
+                    $fmt = Format-ResolvedItem $pick.item $null 'wowsims'
+                    if ($isPreRaid -and $fmt.sourceType -eq 'Raid') { continue }
+                    $cn = $fmt.name.ToLowerInvariant()
+                    if ($seenIds.Contains($cn)) { continue }
+                    $fmt['badge'] = 'EP Alt'
+                    [void]$altsList.Add($fmt)
+                    [void]$seenIds.Add($cn)
+                }
+            }
+            $sl.alts = @($altsList)
+        }
+    }
+}
+
+Write-Host '[5/5] Computing diffs & writing bis-data.json and changelog.json...'
+$nowIso = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+
+$bisData = [ordered]@{
+    generatedAt = $nowIso
+    sourceRepo  = 'https://github.com/wowsims/forever'
+    commit      = [ordered]@{
+        sha     = $commitSha
+        short   = $commitSha.Substring(0, 7)
+        date    = $commitDate
+        message = $commitMsg
+        url     = $commitUrl
+    }
+    meta        = $overridesMeta
+    stats       = [ordered]@{
+        specCount        = $specsOut.Count
+        presetCount      = $totalPresets
+        gearSlotItems    = $totalGearItems
+        unresolvedItems  = $Script:UnresolvedItems.Count
+        unresolvedEnch   = $Script:UnresolvedEnchants.Count
+    }
+    specs       = $specsOut
+}
+
+$snapPath = Join-Path $ProjectRoot 'data\previous-snapshot.json'
+$changelogPath = Join-Path $ProjectRoot 'data\changelog.json'
+$bisDataPath = Join-Path $ProjectRoot 'data\bis-data.json'
+
+# Build compact snapshot map: specId|presetName|slot -> "itemName|enchantName"
+$newSnap = [ordered]@{}
+foreach ($sp in $specsOut) {
+    foreach ($pr in $sp.presets) {
+        foreach ($sk in $pr.slots.Keys) {
+            $sl = $pr.slots[$sk]
+            $iName = if ($sl.item) { $sl.item.name } else { '' }
+            $eName = if ($sl.enchant) { $sl.enchant.name } else { '' }
+            $newSnap["$($sp.id)|$($pr.name)|$sk"] = "$iName|$eName"
+        }
+    }
+}
+
+$changelog = New-Object System.Collections.ArrayList
+if (Test-Path $changelogPath) {
+    $oldLog = Parse-FastJson ([System.IO.File]::ReadAllText($changelogPath, $Script:Utf8NoBom))
+    if ($oldLog -and $oldLog.ContainsKey('entries')) {
+        foreach ($e in $oldLog['entries']) { [void]$changelog.Add($e) }
+    }
+}
+
+$diffs = New-Object System.Collections.ArrayList
+if (Test-Path $snapPath) {
+    $oldSnap = Parse-FastJson ([System.IO.File]::ReadAllText($snapPath, $Script:Utf8NoBom))
+    foreach ($k in $newSnap.Keys) {
+        $oldVal = if ($oldSnap.ContainsKey($k)) { [string]$oldSnap[$k] } else { '' }
+        $newVal = [string]$newSnap[$k]
+        if ($oldVal -ne $newVal) {
+            $parts = $k -split '\|', 3
+            $oParts = $oldVal -split '\|', 2
+            $nParts = $newVal -split '\|', 2
+            [void]$diffs.Add([ordered]@{
+                specId  = $parts[0]
+                preset  = $parts[1]
+                slot    = $parts[2]
+                before  = $(if ($oldVal) { "$($oParts[0]) $(if($oParts[1]){'+ '+$oParts[1]})".Trim() } else { '(Added)' })
+                after   = "$($nParts[0]) $(if($nParts[1]){'+ '+$nParts[1]})".Trim()
+            })
+        }
+    }
+}
+
+if ($diffs.Count -gt 0 -or $changelog.Count -eq 0) {
+    $entry = [ordered]@{
+        id        = "$nowIso-$($commitSha.Substring(0,7))"
+        timestamp = $nowIso
+        commitSha = $commitSha.Substring(0, 7)
+        commitUrl = $commitUrl
+        commitMsg = $commitMsg
+        summary   = $(if ($diffs.Count -gt 0) { "$($diffs.Count) slot/enchant update(s) synced from wowsims/forever." } else { "Initial baseline sync: $($specsOut.Count) specs, $totalPresets presets, $totalGearItems equipped slots." })
+        changes   = @($diffs | Select-Object -First 250)
+    }
+    $changelog.Insert(0, $entry)
+}
+
+# Fetch recent 15 commits for reference timeline
+$recentCommitsRaw = Parse-FastJson (Fetch-Text 'https://api.github.com/repos/wowsims/forever/commits?per_page=15')
+$recentCommits = @(foreach ($c in $recentCommitsRaw) {
+    [ordered]@{
+        sha     = ([string]$c['sha']).Substring(0, 7)
+        date    = [string]$c['commit']['committer']['date']
+        author  = [string]$c['commit']['author']['name']
+        message = ([string]$c['commit']['message']).Split("`n")[0]
+        url     = [string]$c['html_url']
+    }
+})
+
+$changelogDoc = [ordered]@{
+    updatedAt     = $nowIso
+    entries       = @($changelog | Select-Object -First 50)
+    recentCommits = $recentCommits
+}
+
+Write-Utf8NoBom $bisDataPath ($bisData | ConvertTo-Json -Depth 16 -Compress)
+Write-Utf8NoBom $changelogPath ($changelogDoc | ConvertTo-Json -Depth 12 -Compress)
+Write-Utf8NoBom $snapPath ($newSnap | ConvertTo-Json -Depth 6 -Compress)
+
+Write-Host "Sync complete!"
+Write-Host ("  Specs: {0} | Presets: {1} | Gear Items: {2}" -f $specsOut.Count, $totalPresets, $totalGearItems)
+Write-Host ("  Unresolved item slugs: {0} | Unresolved enchant slugs: {1}" -f $Script:UnresolvedItems.Count, $Script:UnresolvedEnchants.Count)
+if ($Script:UnresolvedItems.Count -gt 0) {
+    Write-Host ("  Sample unresolved items: " + (($Script:UnresolvedItems | Select-Object -First 15) -join ', '))
+}
+if ($Script:UnresolvedEnchants.Count -gt 0) {
+    Write-Host ("  Sample unresolved enchants: " + (($Script:UnresolvedEnchants | Select-Object -First 15) -join ', '))
+}

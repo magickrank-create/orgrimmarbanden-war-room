@@ -1,0 +1,87 @@
+{
+  "meta": {
+    "guildName": "OrgrimmarBanden's War Room",
+    "raidLaunchDate": "2026-12-09",
+    "announcement": "Phase 1 Raids (Barrow Deeps 10m, Hyjal Summit 20m, Onyxia's Lair 40m) open Dec 9. Data auto-syncs from wowsims/forever with guild overrides layered on top."
+  },
+  "specOverrides": {
+    "druid/restoration": {
+      "label": "Restoration Druid",
+      "role": "Healer",
+      "note": "WowSims Resto Druid presets are currently minimal; starter Pre-Raid Healing BiS & consumables provided via guild override.",
+      "presets": {
+        "Pre-Raid Healing (Guild Starter)": {
+          "phase": "Pre-Raid",
+          "talents": "014005031-50050013-05502310501",
+          "note": "Prioritizes +Healing, MP5, and Intellect for 10/20/40m launch progression.",
+          "slots": {
+            "head": { "itemName": "Cassandra's Grace", "enchantName": "Arcanum of Focus", "note": "BoE world drop; alt: Crimson Felt Hat (Stratholme)" },
+            "neck": { "itemName": "Animated Chain Necklace", "enchantName": "Enchant Necklace - Healing", "note": "Stratholme Live — Ramstein" },
+            "shoulder": { "itemName": "Living Shoulders", "note": "Tribal Leatherworking crafted" },
+            "back": { "itemName": "Hide of the Wild", "enchantName": "Enchant Cloak - Subtlety", "note": "Leatherworking BoE" },
+            "chest": { "itemName": "Robes of the Exalted", "enchantName": "Enchant Chest - Major Mana", "note": "Stratholme UD — Baron Rivendare" },
+            "wrist": { "itemName": "Loomguard Armbraces", "enchantName": "Enchant Bracer - Healing Power", "note": "Scholomance — Kirtonos" },
+            "hands": { "itemName": "Harmonious Gauntlets", "enchantName": "Enchant Gloves - Healing Power", "note": "Dire Maul North — King Gordok" },
+            "waist": { "itemName": "Whipvine Cord", "note": "Dire Maul East — Alzzin the Wildshaper" },
+            "legs": { "itemName": "Padre's Trousers", "enchantName": "Arcanum of Focus", "note": "Dire Maul West — Illyanna Ravenoak" },
+            "feet": { "itemName": "Verdant Footpads", "enchantName": "Enchant Boots - Minor Speed", "note": "Sunken Temple / Dungeon Pre-BiS" },
+            "finger1": { "itemName": "Fordring's Seal", "note": "In Dreams questline (EPL)" },
+            "finger2": { "itemName": "Rosewine Circle", "note": "LBRS — Urok Doomhowl" },
+            "trinket1": { "itemName": "Briarwood Reed", "note": "UBRS — Jed Runewatcher" },
+            "trinket2": { "itemName": "Royal Seal of Eldre'Thalas", "note": "Dire Maul Druid class book quest" },
+            "main_hand": { "itemName": "The Hammer of Grace", "enchantName": "Enchant Weapon - Healing Power", "note": "BRD — Chest of The Seven" },
+            "off_hand": { "itemName": "Brightly Glowing Stone", "note": "Dire Maul North Tribute" },
+            "ranged": { "itemName": "Idol of Health", "note": "Dungeon / Pre-Raid Idol" }
+          },
+          "consumables": {
+            "flask": "Flask of Distilled Wisdom",
+            "food": "Nightfin Soup",
+            "elixirs": ["Mageblood Potion", "Elixir of Greater Intellect"],
+            "resourcePot": "Major Mana Potion",
+            "conjured": "Demonic Rune",
+            "mhImbue": "Brilliant Mana Oil"
+          }
+        }
+      }
+    },
+    "shaman/restoration": {
+      "label": "Restoration Shaman",
+      "role": "Healer",
+      "note": "WowSims Resto Shaman presets are currently minimal; starter Pre-Raid Chain Heal BiS & consumables provided via guild override.",
+      "presets": {
+        "Pre-Raid Healing (Guild Starter)": {
+          "phase": "Pre-Raid",
+          "talents": "05003005-00505-50055310050151",
+          "note": "Focuses on +Healing, MP5, and Crit for Chain Heal & Healing Wave efficiency.",
+          "slots": {
+            "head": { "itemName": "Whitesoul Helm", "enchantName": "Arcanum of Focus", "note": "Blacksmithing BoE" },
+            "neck": { "itemName": "Animated Chain Necklace", "note": "Stratholme UD — Ramstein" },
+            "shoulder": { "itemName": "Living Shoulders", "note": "Leatherworking BoE" },
+            "back": { "itemName": "Hide of the Wild", "enchantName": "Enchant Cloak - Subtlety", "note": "Leatherworking BoE" },
+            "chest": { "itemName": "Robes of the Exalted", "enchantName": "Enchant Chest - Major Mana", "note": "Stratholme UD — Baron Rivendare" },
+            "wrist": { "itemName": "Loomguard Armbraces", "enchantName": "Enchant Bracer - Healing Power", "note": "Scholomance" },
+            "hands": { "itemName": "Gauntlets of Elements", "enchantName": "Enchant Gloves - Healing Power", "note": "Dungeon Set / Pre-Raid" },
+            "waist": { "itemName": "Whipvine Cord", "note": "Dire Maul East" },
+            "legs": { "itemName": "Padre's Trousers", "enchantName": "Arcanum of Focus", "note": "Dire Maul West" },
+            "feet": { "itemName": "Boots of the Full Moon", "enchantName": "Enchant Boots - Minor Speed", "note": "Dire Maul North" },
+            "finger1": { "itemName": "Fordring's Seal", "note": "In Dreams questline" },
+            "finger2": { "itemName": "Rosewine Circle", "note": "LBRS" },
+            "trinket1": { "itemName": "Briarwood Reed", "note": "UBRS — Jed Runewatcher" },
+            "trinket2": { "itemName": "Mindtap Talisman", "note": "Dire Maul West — Magister Kalendris" },
+            "main_hand": { "itemName": "The Hammer of Grace", "enchantName": "Enchant Weapon - Healing Power", "note": "BRD — Chest of The Seven" },
+            "off_hand": { "itemName": "Gizlock's Hypertech Buckler", "enchantName": "Enchant Shield - Greater Stamina", "note": "Maraudon — Tinkerer Gizlock" },
+            "ranged": { "itemName": "Totem of Sustaining", "note": "Pre-Raid Healing Totem" }
+          },
+          "consumables": {
+            "flask": "Flask of Distilled Wisdom",
+            "food": "Nightfin Soup",
+            "elixirs": ["Mageblood Potion", "Elixir of Greater Intellect"],
+            "resourcePot": "Major Mana Potion",
+            "conjured": "Demonic Rune",
+            "mhImbue": "Brilliant Mana Oil"
+          }
+        }
+      }
+    }
+  }
+}
