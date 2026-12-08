@@ -153,6 +153,75 @@ function To-TitleLabel([string]$Raw) {
     return ($mapped -join ' ')
 }
 
+function Compute-TalentSplit([string]$TalentsString) {
+    if ([string]::IsNullOrWhiteSpace($TalentsString)) { return '' }
+    $parts = $TalentsString -split '-'
+    $totals = @(0, 0, 0)
+    for ($i = 0; $i -lt 3; $i++) {
+        if ($i -lt $parts.Count -and $parts[$i]) {
+            $sum = 0
+            foreach ($ch in $parts[$i].ToCharArray()) {
+                if ($ch -ge '0' -and $ch -le '9') { $sum += ([int][char]$ch - 48) }
+            }
+            $totals[$i] = $sum
+        }
+    }
+    return ($totals -join '/')
+}
+
+function Select-TalentForPreset([string]$Label, [string]$GearVar, $GearVarToTalent, $TalentsList) {
+    if ($TalentsList -and $TalentsList.Count -gt 0) {
+        $lTokens = @(([regex]::Matches($Label.ToLowerInvariant(), '[a-z0-9]+') | ForEach-Object { $_.Value }) | Where-Object {
+            $_ -notin @('pre', 'preraid', 'prebis', 'raid', 'bis', 'p1', 'phase', '1', 'cheap', 'budget', 'default', 'guild', 'starter', 'item', 'swap')
+        })
+        $aliases = @{
+            'turret' = @('mm', 'marksmanship', 'turret')
+            'weave' = @('sv', 'survival', 'weave')
+            'melee' = @('melee', 'sv')
+            'backstab' = @('bs', 'backstab')
+            'mutilate' = @('muti', 'mutilate', 'asn')
+            'slow' = @('ss', 'sinister', 'combat')
+            'main' = @('ss', 'combat')
+            'subtlety' = @('sub', 'death', 'mark', 'hemo')
+            'demo' = @('demo', 'demonology')
+            'aff' = @('aff', 'affliction')
+            'sm' = @('sm', 'ruin')
+            'ruin' = @('ruin')
+        }
+        $expanded = New-Object System.Collections.Generic.HashSet[string]
+        foreach ($tk in $lTokens) {
+            [void]$expanded.Add($tk)
+            if ($aliases.ContainsKey($tk)) {
+                foreach ($al in $aliases[$tk]) { [void]$expanded.Add($al) }
+            }
+        }
+
+        $bestScore = -1
+        $bestTalent = ''
+        foreach ($entry in $TalentsList) {
+            $eTokens = @([regex]::Matches($entry.name.ToLowerInvariant(), '[a-z0-9]+') | ForEach-Object { $_.Value })
+            $matched = 0
+            foreach ($et in $eTokens) {
+                if ($expanded.Contains($et)) { $matched++ }
+            }
+            if ($matched -gt 0) {
+                $sc = $matched * 4 - ($eTokens.Count - $matched)
+                if ($entry.name.ToLowerInvariant() -eq $Label.ToLowerInvariant()) { $sc += 20 }
+                if ($sc -gt $bestScore) {
+                    $bestScore = $sc
+                    $bestTalent = $entry.talents
+                }
+            }
+        }
+        if ($bestTalent) { return $bestTalent }
+    }
+    if ($GearVar -and $GearVarToTalent.ContainsKey($GearVar)) {
+        return $GearVarToTalent[$GearVar]
+    }
+    if ($TalentsList -and $TalentsList.Count -gt 0) { return $TalentsList[0].talents }
+    return ''
+}
+
 Write-Host '[1/5] Fetching latest commit and repository tree from github.com/wowsims/forever...'
 $commitInfo = Parse-FastJson (Fetch-Text 'https://api.github.com/repos/wowsims/forever/commits/master')
 $treeInfo   = Parse-FastJson (Fetch-Text 'https://api.github.com/repos/wowsims/forever/git/trees/master?recursive=1')
@@ -189,6 +258,14 @@ foreach ($rs in $db['randomSuffixes']) {
     $randomSuffixesById[$id] = $rs
     $slug = To-Slug ([string]$rs['name'])
     if ($slug -and -not $randomSuffixesBySlug.ContainsKey($slug)) { $randomSuffixesBySlug[$slug] = $rs }
+}
+
+$spellIconsById = @{}
+if ($db.ContainsKey('spellIcons')) {
+    foreach ($si in $db['spellIcons']) {
+        $ic = if ($si.ContainsKey('icon')) { [string]$si['icon'] } else { '' }
+        if ($ic) { $spellIconsById[[int]$si['id']] = $ic }
+    }
 }
 
 $itemIconsById = @{}
@@ -715,24 +792,75 @@ foreach ($sid in ($specPaths.Keys | Sort-Object)) {
         $presetsTs = Fetch-Text ($RawBase + "ui/specs/$sid/presets.ts")
     }
 
-    # Parse presets.ts labels for gear files, talents, and consumes
+    # Parse presets.ts labels for gear files, talents, builds, and consumes
     $gearLabelMap = @{}
+    $gearVarMap = @{}
     foreach ($gm in [regex]::Matches($presetsTs, "import\s+(\w+)\s+from\s+['""]\./(gear_sets/[^'""]+)['""]")) {
         $varName = $gm.Groups[1].Value
         $relPath = $gm.Groups[2].Value
-        $lm = [regex]::Match($presetsTs, "makePresetGear\(\s*['""]([^'""]+)['""]\s*,\s*$varName(?:\s*,\s*\{[^}]*group\s*:\s*['""]([^'""]+)['""])?")
+        $lm = [regex]::Match($presetsTs, "(?:export\s+)?const\s+(\w+)\s*=\s*PresetUtils\.makePresetGear\(\s*['""]([^'""]+)['""]\s*,\s*$varName(?:\s*,\s*\{[^}]*group\s*:\s*['""]([^'""]+)['""])?")
         if ($lm.Success) {
-            $lbl = $lm.Groups[1].Value
-            if ($lm.Groups[2].Success -and $lm.Groups[2].Value) {
-                $lbl = "$($lm.Groups[2].Value) - $lbl"
+            $gearVarMap["ui/specs/$sid/$relPath"] = $lm.Groups[1].Value
+            $lbl = $lm.Groups[2].Value
+            if ($lm.Groups[3].Success -and $lm.Groups[3].Value) {
+                $lbl = "$($lm.Groups[3].Value) - $lbl"
             }
             $gearLabelMap["ui/specs/$sid/$relPath"] = $lbl
         }
     }
 
     $talentsList = New-Object System.Collections.ArrayList
-    foreach ($tm in [regex]::Matches($presetsTs, "makePresetTalents\(\s*['""]([^'""]+)['""]\s*,\s*SavedTalents\.create\(\s*\{\s*talentsString\s*:\s*['""]([^'""]+)['""]")) {
-        [void]$talentsList.Add([ordered]@{ name = $tm.Groups[1].Value; talents = $tm.Groups[2].Value })
+    $talentVarToString = @{}
+    $seenTalentStrings = New-Object System.Collections.Generic.HashSet[string]
+
+    foreach ($tm in [regex]::Matches($presetsTs, "(?:(?:export\s+)?const\s+(\w+)\s*=\s*(?:PresetUtils\.)?)?makePresetTalents\(\s*['""]([^'""]+)['""]\s*,\s*SavedTalents\.create\(\s*\{\s*talentsString\s*:\s*['""]([^'""]+)['""]")) {
+        $tVar = $tm.Groups[1].Value
+        $tName = $tm.Groups[2].Value
+        $tStr = $tm.Groups[3].Value
+        if ($tVar) { $talentVarToString[$tVar] = $tStr }
+        if ($tStr -and -not $seenTalentStrings.Contains($tStr)) {
+            [void]$seenTalentStrings.Add($tStr)
+            [void]$talentsList.Add([ordered]@{ name = $tName; talents = $tStr; split = (Compute-TalentSplit $tStr) })
+        }
+    }
+    foreach ($tm in [regex]::Matches($presetsTs, "const\s+(\w+)\s*=\s*\{\s*name\s*:\s*['""]([^'""]+)['""]\s*,\s*data\s*:\s*SavedTalents\.create\(\s*\{\s*talentsString\s*:\s*['""]([^'""]+)['""]")) {
+        $tVar = $tm.Groups[1].Value
+        $tName = $tm.Groups[2].Value
+        $tStr = $tm.Groups[3].Value
+        if ($tVar) { $talentVarToString[$tVar] = $tStr }
+        if ($tStr -and -not $seenTalentStrings.Contains($tStr)) {
+            [void]$seenTalentStrings.Add($tStr)
+            [void]$talentsList.Add([ordered]@{ name = $tName; talents = $tStr; split = (Compute-TalentSplit $tStr) })
+        }
+    }
+
+    $simlVarToTalents = @{}
+    foreach ($im in [regex]::Matches($presetsTs, "import\s+(\w+)\s+from\s+['""]\./(builds/[^'""]+)['""]")) {
+        $bPath = "ui/specs/$sid/$($im.Groups[2].Value)"
+        if ($bPath -match '\.siml$' -and ($files -contains $bPath)) {
+            $bp = Parse-SimlDocument (Fetch-Text ($RawBase + $bPath))
+            if ($bp.talents) { $simlVarToTalents[$im.Groups[1].Value] = $bp.talents }
+        }
+    }
+
+    $gearVarToTalent = @{}
+    foreach ($bm in [regex]::Matches($presetsTs, "makePresetBuild\([^,]+,\s*\{([\s\S]*?)\}\s*\)")) {
+        $bBody = $bm.Groups[1].Value
+        $gm2 = [regex]::Match($bBody, "\bgear\s*:\s*(\w+)")
+        $tm2 = [regex]::Match($bBody, "\btalents\s*:\s*(\w+)")
+        if ($gm2.Success -and $tm2.Success -and $talentVarToString.ContainsKey($tm2.Groups[1].Value)) {
+            $gVar = $gm2.Groups[1].Value
+            if (-not $gearVarToTalent.ContainsKey($gVar)) {
+                $gearVarToTalent[$gVar] = $talentVarToString[$tm2.Groups[1].Value]
+            }
+        }
+    }
+    foreach ($bm in [regex]::Matches($presetsTs, "\bbuild\(\s*['""][^'""]+['""]\s*,\s*(\w+)\s*,\s*(\w+)\s*\)")) {
+        $sVar = $bm.Groups[1].Value
+        $gVar = $bm.Groups[2].Value
+        if ($simlVarToTalents.ContainsKey($sVar) -and -not $gearVarToTalent.ContainsKey($gVar)) {
+            $gearVarToTalent[$gVar] = $simlVarToTalents[$sVar]
+        }
     }
 
     $defaultConsumes = Parse-PresetsTsConsumables $presetsTs
@@ -751,8 +879,9 @@ foreach ($sid in ($specPaths.Keys | Sort-Object)) {
                 if ($defaultsParsed.consumables.Count -eq 0 -and $sub.consumables.Count -gt 0) { $defaultsParsed.consumables = $sub.consumables }
             }
         }
-        if ($defaultsParsed.talents -and $talentsList.Count -eq 0) {
-            [void]$talentsList.Add([ordered]@{ name = 'Default'; talents = $defaultsParsed.talents })
+        if ($defaultsParsed.talents -and -not $seenTalentStrings.Contains($defaultsParsed.talents)) {
+            [void]$seenTalentStrings.Add($defaultsParsed.talents)
+            [void]$talentsList.Add([ordered]@{ name = 'Default'; talents = $defaultsParsed.talents; split = (Compute-TalentSplit $defaultsParsed.talents) })
         }
         if ($defaultsParsed.consumables.Count -gt 0) {
             foreach ($ck in $defaultsParsed.consumables.Keys) {
@@ -765,19 +894,19 @@ foreach ($sid in ($specPaths.Keys | Sort-Object)) {
     foreach ($f in $files) {
         if ($f -match '/builds/([^/]+)\.siml$') {
             $bParsed = Parse-SimlDocument (Fetch-Text ($RawBase + $f))
-            if ($bParsed.talents) {
+            if ($bParsed.talents -and -not $seenTalentStrings.Contains($bParsed.talents)) {
+                [void]$seenTalentStrings.Add($bParsed.talents)
                 $bName = To-TitleLabel $Matches[1]
-                if (-not ($talentsList | Where-Object { $_.talents -eq $bParsed.talents })) {
-                    [void]$talentsList.Add([ordered]@{ name = $bName; talents = $bParsed.talents })
-                }
+                [void]$talentsList.Add([ordered]@{ name = $bName; talents = $bParsed.talents; split = (Compute-TalentSplit $bParsed.talents) })
             }
         } elseif ($f -match '/builds/([^/]+)\.build\.json$') {
             $bJson = Parse-FastJson (Fetch-Text ($RawBase + $f))
             $bName = To-TitleLabel $Matches[1]
             if ($bJson.ContainsKey('player') -and $bJson['player'].ContainsKey('talentsString')) {
                 $ts = [string]$bJson['player']['talentsString']
-                if ($ts -and -not ($talentsList | Where-Object { $_.talents -eq $ts })) {
-                    [void]$talentsList.Add([ordered]@{ name = $bName; talents = $ts })
+                if ($ts -and -not $seenTalentStrings.Contains($ts)) {
+                    [void]$seenTalentStrings.Add($ts)
+                    [void]$talentsList.Add([ordered]@{ name = $bName; talents = $ts; split = (Compute-TalentSplit $ts) })
                 }
             }
         }
@@ -806,13 +935,16 @@ foreach ($sid in ($specPaths.Keys | Sort-Object)) {
             $mapped = if ($gearLabelMap.ContainsKey($gf)) { $gearLabelMap[$gf] } else { '' }
             $label = if ($mapped -and $labelCounts[$mapped] -eq 1) { $mapped } else { To-TitleLabel $fileName }
             $phase = Classify-Phase $label $slots
+            $gVar = if ($gearVarMap.ContainsKey($gf)) { $gearVarMap[$gf] } else { '' }
+            $pickedTalent = Select-TalentForPreset $label $gVar $gearVarToTalent $talentsList
             $totalPresets++
             $totalGearItems += $slots.Count
             [void]$presetsList.Add([ordered]@{
                 id          = (To-Slug ($sid + '_' + $label))
                 name        = $label
                 phase       = $phase
-                talents     = $(if ($talentsList.Count -gt 0) { $talentsList[0].talents } else { '' })
+                talents     = $pickedTalent
+                talentSplit = (Compute-TalentSplit $pickedTalent)
                 note        = ''
                 origin      = 'wowsims'
                 slots       = $slots
@@ -826,13 +958,15 @@ foreach ($sid in ($specPaths.Keys | Sort-Object)) {
         $slots = Parse-SimlGearLines $defaultsParsed.gearLines
         if ($slots.Count -gt 0) {
             $phase = Classify-Phase 'Default' $slots
+            $defTal = if ($defaultsParsed.talents) { $defaultsParsed.talents } elseif ($talentsList.Count -gt 0) { $talentsList[0].talents } else { '' }
             $totalPresets++
             $totalGearItems += $slots.Count
             $presetsList.Insert(0, [ordered]@{
                 id          = (To-Slug ($sid + '_default'))
                 name        = 'Default BiS'
                 phase       = $phase
-                talents     = $(if ($talentsList.Count -gt 0) { $talentsList[0].talents } else { '' })
+                talents     = $defTal
+                talentSplit = (Compute-TalentSplit $defTal)
                 note        = 'From defaults.siml'
                 origin      = 'wowsims'
                 slots       = $slots
@@ -880,6 +1014,7 @@ if (Test-Path $overridesPath) {
                             name        = $pName
                             phase       = $(if ($pOv.ContainsKey('phase')) { [string]$pOv['phase'] } else { 'Pre-Raid' })
                             talents     = $(if ($pOv.ContainsKey('talents')) { [string]$pOv['talents'] } else { '' })
+                            talentSplit = $(if ($pOv.ContainsKey('talents')) { Compute-TalentSplit ([string]$pOv['talents']) } else { '' })
                             note        = $(if ($pOv.ContainsKey('note')) { [string]$pOv['note'] } else { '' })
                             origin      = 'custom'
                             slots       = $newSlots
@@ -888,7 +1023,10 @@ if (Test-Path $overridesPath) {
                         [void]$targetSpec.presets.Add($existingPreset)
                         $totalPresets++
                     }
-                    if ($pOv.ContainsKey('talents') -and $pOv['talents']) { $existingPreset.talents = [string]$pOv['talents'] }
+                    if ($pOv.ContainsKey('talents') -and $pOv['talents']) {
+                        $existingPreset.talents = [string]$pOv['talents']
+                        $existingPreset.talentSplit = Compute-TalentSplit ([string]$pOv['talents'])
+                    }
                     if ($pOv.ContainsKey('note') -and $pOv['note']) { $existingPreset.note = [string]$pOv['note'] }
 
                     if ($pOv.ContainsKey('slots')) {
@@ -978,6 +1116,76 @@ if (Test-Path $overridesPath) {
         }
     }
 }
+
+foreach ($sp in $specsOut) {
+    $seenSpTalents = New-Object System.Collections.Generic.HashSet[string]
+    $mergedTalents = New-Object System.Collections.ArrayList
+    foreach ($tEntry in $sp.talents) {
+        if ($tEntry.talents -and -not $seenSpTalents.Contains($tEntry.talents)) {
+            [void]$seenSpTalents.Add($tEntry.talents)
+            [void]$mergedTalents.Add($tEntry)
+        }
+    }
+    foreach ($pr in $sp.presets) {
+        if ($pr.talents -and -not $seenSpTalents.Contains($pr.talents)) {
+            [void]$seenSpTalents.Add($pr.talents)
+            [void]$mergedTalents.Add([ordered]@{ name = $pr.name; talents = $pr.talents; split = (Compute-TalentSplit $pr.talents) })
+        }
+    }
+    $sp.talents = @($mergedTalents)
+}
+
+Write-Host '[4.2/5] Fetching 9-class talent trees from wowsims/forever -> data/talents-data.json...'
+$talentClasses = @('warrior', 'paladin', 'hunter', 'rogue', 'priest', 'shaman', 'mage', 'warlock', 'druid')
+$talentsByClass = [ordered]@{}
+$totalTreeTalents = 0
+foreach ($ck in $talentClasses) {
+    $rawTrees = Parse-FastJson (Fetch-Text ($RawBase + "ui/sim/talents/trees/$ck.json"))
+    $treesOut = New-Object System.Collections.ArrayList
+    $maxRow = 0
+    $maxCol = 0
+    foreach ($tr in $rawTrees) {
+        $nodesOut = New-Object System.Collections.ArrayList
+        foreach ($t in $tr['talents']) {
+            $loc = $t['location']
+            $r = [int]$loc['rowIdx']
+            $c = [int]$loc['colIdx']
+            if ($r -gt $maxRow) { $maxRow = $r }
+            if ($c -gt $maxCol) { $maxCol = $c }
+            $sid = [int]$t['spellId']
+            $defId = if ($t.ContainsKey('definitionId')) { [int]$t['definitionId'] } else { 0 }
+            $icon = if ($spellIconsById.ContainsKey($sid)) { $spellIconsById[$sid] } else { 'inv_misc_questionmark' }
+            $prereq = $null
+            if ($t.ContainsKey('prereqLocation') -and $t['prereqLocation']) {
+                $pl = $t['prereqLocation']
+                $prereq = [ordered]@{ row = [int]$pl['rowIdx']; col = [int]$pl['colIdx'] }
+            }
+            $totalTreeTalents++
+            [void]$nodesOut.Add([ordered]@{
+                fieldName    = [string]$t['fieldName']
+                name         = [string]$t['fancyName']
+                row          = $r
+                col          = $c
+                maxPoints    = [int]$t['maxPoints']
+                spellId      = $sid
+                definitionId = $defId
+                icon         = $icon
+                prereq       = $prereq
+            })
+        }
+        [void]$treesOut.Add([ordered]@{
+            name          = [string]$tr['name']
+            backgroundUrl = [string]$tr['backgroundUrl']
+            talents       = @($nodesOut)
+        })
+    }
+    $talentsByClass[$ck] = [ordered]@{
+        rows  = ($maxRow + 1)
+        cols  = ($maxCol + 1)
+        trees = @($treesOut)
+    }
+}
+Write-Host ("      Loaded {0} classes / {1} talent nodes." -f $talentsByClass.Count, $totalTreeTalents)
 
 Write-Host '[4.5/5] Computing Pre-Raid Alt #1 & Alt #2 recommendations for every slot...'
 
@@ -1182,6 +1390,14 @@ $bisData = [ordered]@{
 $snapPath = Join-Path $ProjectRoot 'data\previous-snapshot.json'
 $changelogPath = Join-Path $ProjectRoot 'data\changelog.json'
 $bisDataPath = Join-Path $ProjectRoot 'data\bis-data.json'
+$talentsDataPath = Join-Path $ProjectRoot 'data\talents-data.json'
+
+$talentsDataDoc = [ordered]@{
+    generatedAt = $nowIso
+    commit      = $commitSha.Substring(0, 7)
+    maxPoints   = 51
+    classes     = $talentsByClass
+}
 
 # Build compact snapshot map: specId|presetName|slot -> "itemName|enchantName"
 $newSnap = [ordered]@{}
@@ -1257,6 +1473,7 @@ $changelogDoc = [ordered]@{
 }
 
 Write-Utf8NoBom $bisDataPath ($bisData | ConvertTo-Json -Depth 16 -Compress)
+Write-Utf8NoBom $talentsDataPath ($talentsDataDoc | ConvertTo-Json -Depth 12 -Compress)
 Write-Utf8NoBom $changelogPath ($changelogDoc | ConvertTo-Json -Depth 12 -Compress)
 Write-Utf8NoBom $snapPath ($newSnap | ConvertTo-Json -Depth 6 -Compress)
 

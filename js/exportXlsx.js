@@ -1,5 +1,5 @@
-import { CONSUME_COLUMNS, SLOT_LABELS, SLOT_ORDER } from './constants.js?v=forever4';
-import { buildBossLootIndex } from './views/bossLoot.js?v=forever4';
+import { CONSUME_COLUMNS, SLOT_LABELS, SLOT_ORDER } from './constants.js?v=forever5';
+import { buildBossLootIndex } from './views/bossLoot.js?v=forever5';
 
 function csvEscape(v) {
   const s = String(v ?? '');

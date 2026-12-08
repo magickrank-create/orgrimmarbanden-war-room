@@ -1,4 +1,4 @@
-import { SLOT_ORDER } from './constants.js?v=forever4';
+import { SLOT_ORDER } from './constants.js?v=forever5';
 
 const STORAGE_OWNED = 'wowforever_bis_owned_v1';
 const STORAGE_DENSITY = 'wowforever_bis_density_v1';
@@ -12,10 +12,16 @@ const STORAGE_GH_CONFIG = 'wowforever_bis_gh_officer_v1';
 export const state = {
   rawData: null,
   data: null,
+  talentsData: null,
   changelog: null,
   rawRoster: null,
   roster: null,
   view: 'bis',
+  bisSubView: 'gear', // 'gear' | 'talents'
+  talentDraftSpecId: '',
+  talentDraftBaseString: '',
+  talentDraftString: '',
+  talentDraftLabel: '',
   roleFilter: 'All',
   selectedSpecId: '',
   selectedPresetId: '',
@@ -298,6 +304,16 @@ export function encodeShareHash(specId, presetId) {
   return `${window.location.origin}${window.location.pathname}#${params.toString()}`;
 }
 
+export function encodeTalentShareHash(specId, presetId, talentString) {
+  const params = new URLSearchParams({
+    spec: specId,
+    preset: presetId || '',
+    view: 'talents',
+    t: talentString || '',
+  });
+  return `${window.location.origin}${window.location.pathname}#${params.toString()}`;
+}
+
 export function applyShareHashIfPresent() {
   const hash = window.location.hash.replace(/^#/, '');
   if (!hash) return false;
@@ -325,6 +341,17 @@ export function applyShareHashIfPresent() {
         if (eMask & (1 << idx)) entry.enchants[slot] = true;
       });
       saveOwned();
+    }
+  }
+  if (params.get('view') === 'talents') {
+    state.view = 'bis';
+    state.bisSubView = 'talents';
+    const rawT = params.get('t') || '';
+    if (/^[0-9-]+$/.test(rawT)) {
+      state.talentDraftSpecId = spec.id;
+      state.talentDraftBaseString = preset?.talents || spec.talents?.[0]?.talents || rawT;
+      state.talentDraftString = rawT;
+      state.talentDraftLabel = 'Shared Build';
     }
   }
   return true;

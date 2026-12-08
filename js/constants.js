@@ -150,3 +150,89 @@ export function wowheadSpellDataAttr(spellId) {
   if (!spellId || Number(spellId) <= 0) return '';
   return `domain=forever&dataEnv=16&lvl=60&spell=${Number(spellId)}`;
 }
+
+export function wowheadTalentUrl(spellId, rank = 1, definitionId = 0) {
+  if (!spellId || Number(spellId) <= 0) return 'https://www.wowhead.com/forever';
+  const params = new URLSearchParams();
+  if (definitionId && Number(definitionId) > 0) params.set('def', String(Number(definitionId)));
+  if (rank && Number(rank) > 0) params.set('rank', String(Number(rank)));
+  const qs = params.toString();
+  return `https://www.wowhead.com/forever/spell=${Number(spellId)}${qs ? `?${qs}` : ''}`;
+}
+
+export function wowheadTalentDataAttr(spellId, rank = 1, definitionId = 0) {
+  if (!spellId || Number(spellId) <= 0) return '';
+  let attr = `domain=forever&dataEnv=16&lvl=60&spell=${Number(spellId)}`;
+  if (definitionId && Number(definitionId) > 0) attr += `&def=${Number(definitionId)}`;
+  if (rank && Number(rank) > 0) attr += `&rank=${Number(rank)}`;
+  return attr;
+}
+
+export function computeTalentSplit(talentsString) {
+  if (!talentsString || !String(talentsString).trim()) return '';
+  const parts = String(talentsString).split('-');
+  const totals = [0, 0, 0];
+  for (let i = 0; i < 3; i++) {
+    if (parts[i]) {
+      let sum = 0;
+      for (const ch of parts[i]) {
+        if (ch >= '0' && ch <= '9') sum += Number(ch);
+      }
+      totals[i] = sum;
+    }
+  }
+  return totals.join('/');
+}
+
+export function parseArmorySplit(splitStr) {
+  const m = String(splitStr || '').match(/(\d+)\s*\/\s*(\d+)\s*\/\s*(\d+)/);
+  if (!m) return null;
+  return [Number(m[1]), Number(m[2]), Number(m[3])];
+}
+
+export function compareTalentSplits(armorySplitStr, targetSplitStr) {
+  const armoryNums = parseArmorySplit(armorySplitStr);
+  const targetNums = parseArmorySplit(targetSplitStr);
+  if (!armoryNums || !targetNums) {
+    return { status: 'unknown', armoryNums, targetNums, armoryTotal: 0, targetTotal: 0, label: '', title: '' };
+  }
+  const armoryTotal = armoryNums[0] + armoryNums[1] + armoryNums[2];
+  const targetTotal = targetNums[0] + targetNums[1] + targetNums[2];
+  const armoryDom = armoryNums.indexOf(Math.max(...armoryNums));
+  const targetDom = targetNums.indexOf(Math.max(...targetNums));
+  const diffSum = Math.abs(armoryNums[0] - targetNums[0]) + Math.abs(armoryNums[1] - targetNums[1]) + Math.abs(armoryNums[2] - targetNums[2]);
+  const aFmt = armoryNums.join('/');
+  const tFmt = targetNums.join('/');
+
+  if ((targetTotal >= 45 && armoryTotal < 45) || armoryDom !== targetDom) {
+    return {
+      status: 'offspec',
+      armoryNums,
+      targetNums,
+      armoryTotal,
+      targetTotal,
+      label: 'Off-Spec?',
+      title: `Armory (${aFmt}) vs Target (${tFmt})`,
+    };
+  }
+  if (diffSum <= 6) {
+    return {
+      status: 'match',
+      armoryNums,
+      targetNums,
+      armoryTotal,
+      targetTotal,
+      label: 'Spec Match',
+      title: `Matches target split (${tFmt})`,
+    };
+  }
+  return {
+    status: 'variant',
+    armoryNums,
+    targetNums,
+    armoryTotal,
+    targetTotal,
+    label: 'Variant',
+    title: `Armory (${aFmt}) vs Target (${tFmt})`,
+  };
+}

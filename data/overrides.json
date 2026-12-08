@@ -16,7 +16,7 @@
       "presets": {
         "Pre-Raid Healing (Guild Starter)": {
           "phase": "Pre-Raid",
-          "talents": "014005031-50050013-05502310501",
+          "talents": "503--5553035153113021",
           "note": "Prioritizes +Healing, MP5, and Intellect for 10/20/40m launch progression.",
           "slots": {
             "head": { "itemName": "Cassandra's Grace", "enchantName": "Arcanum of Focus", "note": "BoE world drop; alt: Crimson Felt Hat (Stratholme)" },
@@ -48,6 +48,13 @@
         }
       }
     },
+    "paladin/holy": {
+      "presets": {
+        "Default": {
+          "talents": "52320015222121251-5502003"
+        }
+      }
+    },
     "shaman/restoration": {
       "label": "Restoration Shaman",
       "role": "Healer",
@@ -55,7 +62,7 @@
       "presets": {
         "Pre-Raid Healing (Guild Starter)": {
           "phase": "Pre-Raid",
-          "talents": "05003005-00505-50055310050151",
+          "talents": "-005-5503503315513151",
           "note": "Focuses on +Healing, MP5, and Crit for Chain Heal & Healing Wave efficiency.",
           "slots": {
             "head": { "itemName": "Whitesoul Helm", "enchantName": "Arcanum of Focus", "note": "Blacksmithing BoE" },

@@ -11,8 +11,8 @@ import {
   sourceTagClass,
   wowheadItemDataAttr,
   wowheadUrl,
-} from './constants.js?v=forever4';
-import { exportWorkbook } from './exportXlsx.js?v=forever4';
+} from './constants.js?v=forever5';
+import { exportWorkbook } from './exportXlsx.js?v=forever5';
 import {
   applyShareHashIfPresent,
   loadPersistedState,
@@ -24,13 +24,13 @@ import {
   saveSidebarCollapsed,
   state,
   subscribe,
-} from './state.js?v=forever4';
-import { renderBisGrid } from './views/bisGrid.js?v=forever4';
-import { renderBossLoot } from './views/bossLoot.js?v=forever4';
-import { renderChangelog } from './views/changelog.js?v=forever4';
-import { renderConsumables } from './views/consumables.js?v=forever4';
-import { renderGuildRoster } from './views/guildRoster.js?v=forever4';
-import { renderOverrideStudio } from './views/overrideStudio.js?v=forever4';
+} from './state.js?v=forever5';
+import { renderBisGrid } from './views/bisGrid.js?v=forever5';
+import { renderBossLoot } from './views/bossLoot.js?v=forever5';
+import { renderChangelog } from './views/changelog.js?v=forever5';
+import { renderConsumables } from './views/consumables.js?v=forever5';
+import { renderGuildRoster } from './views/guildRoster.js?v=forever5';
+import { renderOverrideStudio } from './views/overrideStudio.js?v=forever5';
 
 const appEl = document.getElementById('app');
 const viewRoot = document.getElementById('viewRoot');
@@ -254,6 +254,7 @@ function renderSidebar() {
       state.selectedSpecId = btn.dataset.sidebarSpec;
       const sp = state.data.specs.find((s) => s.id === state.selectedSpecId);
       state.selectedPresetId = sp?.presets[0]?.id || '';
+      state.talentDraftSpecId = '';
       if (sp) state.collapsedClasses.delete(sp.classKey);
       if (state.view !== 'bis' && state.view !== 'consumables') state.view = 'bis';
       state.mobileSidebarOpen = false;
@@ -267,6 +268,7 @@ function renderSidebar() {
       state.allSpecsOverview = false;
       state.selectedSpecId = btn.dataset.sidebarSpecId;
       state.selectedPresetId = btn.dataset.sidebarPreset;
+      state.talentDraftSpecId = '';
       state.view = 'bis';
       state.mobileSidebarOpen = false;
       saveLastSpec();
@@ -290,7 +292,9 @@ function renderHeaderMeta() {
 
   const activeSpec = data.specs.find((s) => s.id === state.selectedSpecId);
   const viewNames = {
-    bis: activeSpec ? `${activeSpec.className} › ${activeSpec.specName}` : 'BiS Lists',
+    bis: activeSpec
+      ? `${activeSpec.className} › ${activeSpec.specName}${state.bisSubView === 'talents' && !state.allSpecsOverview ? ' › Talents' : ''}`
+      : 'BiS Lists',
     consumables: activeSpec ? `Consumables › ${activeSpec.className} ${activeSpec.specName}` : 'Consumables & Prep',
     bossLoot: 'Boss Loot Matrix ("Who Needs This?")',
     roster: state.rosterDetailName ? `Guild Roster › ${state.rosterDetailName}` : 'Orgrimmarbanden Guild Roster (55+)',
@@ -348,13 +352,15 @@ async function init() {
   applySidebarState();
 
   try {
-    const [bisRes, logRes, rosterRes] = await Promise.all([
+    const [bisRes, talentsRes, logRes, rosterRes] = await Promise.all([
       fetch('data/bis-data.json', { cache: 'no-store' }),
+      fetch('data/talents-data.json', { cache: 'no-store' }).catch(() => null),
       fetch('data/changelog.json', { cache: 'no-store' }),
       fetch('data/guild-roster.json', { cache: 'no-store' }).catch(() => null),
     ]);
     if (!bisRes.ok) throw new Error(`Failed to load data/bis-data.json (${bisRes.status})`);
     state.rawData = await bisRes.json();
+    state.talentsData = talentsRes && talentsRes.ok ? await talentsRes.json() : null;
     state.changelog = logRes.ok ? await logRes.json() : { entries: [], recentCommits: [] };
     state.rawRoster = rosterRes && rosterRes.ok ? await rosterRes.json() : null;
     rebuildMergedData();

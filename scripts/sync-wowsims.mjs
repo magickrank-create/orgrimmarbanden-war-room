@@ -127,6 +127,67 @@ function toTitleLabel(raw) {
     .join(' ');
 }
 
+function computeTalentSplit(talentsString) {
+  if (!talentsString || !String(talentsString).trim()) return '';
+  const parts = String(talentsString).split('-');
+  const totals = [0, 0, 0];
+  for (let i = 0; i < 3; i++) {
+    if (parts[i]) {
+      let sum = 0;
+      for (const ch of parts[i]) {
+        if (ch >= '0' && ch <= '9') sum += Number(ch);
+      }
+      totals[i] = sum;
+    }
+  }
+  return totals.join('/');
+}
+
+const TALENT_MATCH_IGNORE = new Set([
+  'pre', 'preraid', 'prebis', 'raid', 'bis', 'p1', 'phase', '1',
+  'cheap', 'budget', 'default', 'guild', 'starter', 'item', 'swap',
+]);
+const TALENT_MATCH_ALIASES = {
+  turret: ['mm', 'marksmanship', 'turret'],
+  weave: ['sv', 'survival', 'weave'],
+  melee: ['melee', 'sv'],
+  backstab: ['bs', 'backstab'],
+  mutilate: ['muti', 'mutilate', 'asn'],
+  slow: ['ss', 'sinister', 'combat'],
+  main: ['ss', 'combat'],
+  subtlety: ['sub', 'death', 'mark', 'hemo'],
+  demo: ['demo', 'demonology'],
+  aff: ['aff', 'affliction'],
+  sm: ['sm', 'ruin'],
+  ruin: ['ruin'],
+};
+
+function selectTalentForPreset(label, gearVar, gearVarToTalent, talentsList) {
+  if (talentsList?.length) {
+    const lTokens = (label.toLowerCase().match(/[a-z0-9]+/g) || []).filter((t) => !TALENT_MATCH_IGNORE.has(t));
+    const expanded = new Set();
+    for (const tk of lTokens) {
+      expanded.add(tk);
+      if (TALENT_MATCH_ALIASES[tk]) TALENT_MATCH_ALIASES[tk].forEach((al) => expanded.add(al));
+    }
+
+    let bestScore = -1;
+    let bestTalent = '';
+    for (const entry of talentsList) {
+      const eTokens = entry.name.toLowerCase().match(/[a-z0-9]+/g) || [];
+      const matched = eTokens.reduce((acc, et) => acc + (expanded.has(et) ? 1 : 0), 0);
+      if (matched > 0) {
+        let sc = matched * 4 - (eTokens.length - matched);
+        if (entry.name.toLowerCase() === label.toLowerCase()) sc += 20;
+        if (sc > bestScore) { bestScore = sc; bestTalent = entry.talents; }
+      }
+    }
+    if (bestTalent) return bestTalent;
+  }
+  if (gearVar && gearVarToTalent.has(gearVar)) return gearVarToTalent.get(gearVar);
+  return talentsList?.[0]?.talents || '';
+}
+
 function getItemIlvl(item) {
   return Number(item?.scalingOptions?.['0']?.ilvl || 0);
 }
@@ -179,6 +240,11 @@ async function main() {
     randomSuffixesById.set(Number(rs.id), rs);
     const slug = toSlug(rs.name);
     if (slug && !randomSuffixesBySlug.has(slug)) randomSuffixesBySlug.set(slug, rs);
+  }
+
+  const spellIconsById = new Map();
+  for (const si of db.spellIcons || []) {
+    if (si.icon) spellIconsById.set(Number(si.id), si.icon);
   }
 
   const itemIconsById = new Map();
@@ -525,14 +591,54 @@ async function main() {
       : '';
 
     const gearLabelMap = new Map();
+    const gearVarMap = new Map();
     for (const gm of presetsTs.matchAll(/import\s+(\w+)\s+from\s+['"]\.\/(gear_sets\/[^'"]+)['"]/g)) {
-      const lm = presetsTs.match(new RegExp(`makePresetGear\\(\\s*['"]([^'"]+)['"]\\s*,\\s*${gm[1]}(?:\\s*,\\s*\\{[^}]*group\\s*:\\s*['"]([^'"]+)['"])?`));
-      if (lm) gearLabelMap.set(`ui/specs/${sid}/${gm[2]}`, lm[2] ? `${lm[2]} - ${lm[1]}` : lm[1]);
+      const lm = presetsTs.match(new RegExp(`(?:export\\s+)?const\\s+(\\w+)\\s*=\\s*PresetUtils\\.makePresetGear\\(\\s*['"]([^'"]+)['"]\\s*,\\s*${gm[1]}(?:\\s*,\\s*\\{[^}]*group\\s*:\\s*['"]([^'"]+)['"])?`));
+      if (lm) {
+        gearVarMap.set(`ui/specs/${sid}/${gm[2]}`, lm[1]);
+        gearLabelMap.set(`ui/specs/${sid}/${gm[2]}`, lm[3] ? `${lm[3]} - ${lm[2]}` : lm[2]);
+      }
     }
 
     const talentsList = [];
-    for (const tm of presetsTs.matchAll(/makePresetTalents\(\s*['"]([^'"]+)['"]\s*,\s*SavedTalents\.create\(\s*\{\s*talentsString\s*:\s*['"]([^'"]+)['"]/g)) {
-      talentsList.push({ name: tm[1], talents: tm[2] });
+    const talentVarToString = new Map();
+    const seenTalentStrings = new Set();
+    for (const tm of presetsTs.matchAll(/(?:(?:export\s+)?const\s+(\w+)\s*=\s*(?:PresetUtils\.)?)?makePresetTalents\(\s*['"]([^'"]+)['"]\s*,\s*SavedTalents\.create\(\s*\{\s*talentsString\s*:\s*['"]([^'"]+)['"]/g)) {
+      if (tm[1]) talentVarToString.set(tm[1], tm[3]);
+      if (tm[3] && !seenTalentStrings.has(tm[3])) {
+        seenTalentStrings.add(tm[3]);
+        talentsList.push({ name: tm[2], talents: tm[3], split: computeTalentSplit(tm[3]) });
+      }
+    }
+    for (const tm of presetsTs.matchAll(/const\s+(\w+)\s*=\s*\{\s*name\s*:\s*['"]([^'"]+)['"]\s*,\s*data\s*:\s*SavedTalents\.create\(\s*\{\s*talentsString\s*:\s*['"]([^'"]+)['"]/g)) {
+      if (tm[1]) talentVarToString.set(tm[1], tm[3]);
+      if (tm[3] && !seenTalentStrings.has(tm[3])) {
+        seenTalentStrings.add(tm[3]);
+        talentsList.push({ name: tm[2], talents: tm[3], split: computeTalentSplit(tm[3]) });
+      }
+    }
+
+    const simlVarToTalents = new Map();
+    for (const im of presetsTs.matchAll(/import\s+(\w+)\s+from\s+['"]\.\/(builds\/[^'"]+)['"]/g)) {
+      const bPath = `ui/specs/${sid}/${im[2]}`;
+      if (bPath.endsWith('.siml') && files.includes(bPath)) {
+        const bp = parseSimlDocument(await fetchText(`${RAW_BASE}${bPath}`));
+        if (bp.talents) simlVarToTalents.set(im[1], bp.talents);
+      }
+    }
+
+    const gearVarToTalent = new Map();
+    for (const bm of presetsTs.matchAll(/makePresetBuild\([^,]+,\s*\{([\s\S]*?)\}\s*\)/g)) {
+      const gm2 = bm[1].match(/\bgear\s*:\s*(\w+)/);
+      const tm2 = bm[1].match(/\btalents\s*:\s*(\w+)/);
+      if (gm2 && tm2 && talentVarToString.has(tm2[1]) && !gearVarToTalent.has(gm2[1])) {
+        gearVarToTalent.set(gm2[1], talentVarToString.get(tm2[1]));
+      }
+    }
+    for (const bm of presetsTs.matchAll(/\bbuild\(\s*['"][^'"]+['"]\s*,\s*(\w+)\s*,\s*(\w+)\s*\)/g)) {
+      if (simlVarToTalents.has(bm[1]) && !gearVarToTalent.has(bm[2])) {
+        gearVarToTalent.set(bm[2], simlVarToTalents.get(bm[1]));
+      }
     }
 
     const defaultConsumes = parsePresetsTsConsumables(presetsTs);
@@ -548,7 +654,10 @@ async function main() {
           if (!Object.keys(defaultsParsed.consumables).length && Object.keys(sub.consumables).length) defaultsParsed.consumables = sub.consumables;
         }
       }
-      if (defaultsParsed.talents && !talentsList.length) talentsList.push({ name: 'Default', talents: defaultsParsed.talents });
+      if (defaultsParsed.talents && !seenTalentStrings.has(defaultsParsed.talents)) {
+        seenTalentStrings.add(defaultsParsed.talents);
+        talentsList.push({ name: 'Default', talents: defaultsParsed.talents, split: computeTalentSplit(defaultsParsed.talents) });
+      }
       Object.assign(defaultConsumes, defaultsParsed.consumables);
     }
 
@@ -557,14 +666,16 @@ async function main() {
       const bm = f.match(/\/builds\/([^/]+)\.build\.json$/);
       if (sm) {
         const bp = parseSimlDocument(await fetchText(`${RAW_BASE}${f}`));
-        if (bp.talents && !talentsList.some((t) => t.talents === bp.talents)) {
-          talentsList.push({ name: toTitleLabel(sm[1]), talents: bp.talents });
+        if (bp.talents && !seenTalentStrings.has(bp.talents)) {
+          seenTalentStrings.add(bp.talents);
+          talentsList.push({ name: toTitleLabel(sm[1]), talents: bp.talents, split: computeTalentSplit(bp.talents) });
         }
       } else if (bm) {
         const bj = await fetchJson(`${RAW_BASE}${f}`);
         const ts = bj?.player?.talentsString;
-        if (ts && !talentsList.some((t) => t.talents === ts)) {
-          talentsList.push({ name: toTitleLabel(bm[1]), talents: ts });
+        if (ts && !seenTalentStrings.has(ts)) {
+          seenTalentStrings.add(ts);
+          talentsList.push({ name: toTitleLabel(bm[1]), talents: ts, split: computeTalentSplit(ts) });
         }
       }
     }
@@ -584,13 +695,16 @@ async function main() {
       if (Object.keys(slots).length) {
         const mapped = gearLabelMap.get(gf);
         const label = (mapped && labelCounts.get(mapped) === 1) ? mapped : toTitleLabel(path.basename(gf));
+        const gVar = gearVarMap.get(gf) || '';
+        const pickedTalent = selectTalentForPreset(label, gVar, gearVarToTalent, talentsList);
         totalPresets++;
         totalGearItems += Object.keys(slots).length;
         presetsList.push({
           id: toSlug(`${sid}_${label}`),
           name: label,
           phase: classifyPhase(label, slots),
-          talents: talentsList[0]?.talents || '',
+          talents: pickedTalent,
+          talentSplit: computeTalentSplit(pickedTalent),
           note: '',
           origin: 'wowsims',
           slots,
@@ -603,13 +717,15 @@ async function main() {
     if ((!hasDefaultNamed || !presetsList.length) && defaultsParsed?.gearLines.length) {
       const slots = parseSimlGearLines(defaultsParsed.gearLines);
       if (Object.keys(slots).length) {
+        const defTal = defaultsParsed.talents || talentsList[0]?.talents || '';
         totalPresets++;
         totalGearItems += Object.keys(slots).length;
         presetsList.unshift({
           id: toSlug(`${sid}_default`),
           name: 'Default BiS',
           phase: classifyPhase('Default', slots),
-          talents: talentsList[0]?.talents || '',
+          talents: defTal,
+          talentSplit: computeTalentSplit(defTal),
           note: 'From defaults.siml',
           origin: 'wowsims',
           slots,
@@ -646,6 +762,7 @@ async function main() {
             name: pName,
             phase: pOv.phase || 'Pre-Raid',
             talents: pOv.talents || '',
+            talentSplit: computeTalentSplit(pOv.talents || ''),
             note: pOv.note || '',
             origin: 'custom',
             slots: {},
@@ -654,7 +771,10 @@ async function main() {
           targetSpec.presets.push(preset);
           totalPresets++;
         }
-        if (pOv.talents) preset.talents = pOv.talents;
+        if (pOv.talents) {
+          preset.talents = pOv.talents;
+          preset.talentSplit = computeTalentSplit(pOv.talents);
+        }
         if (pOv.note) preset.note = pOv.note;
         for (const [slotKey, sOv] of Object.entries(pOv.slots || {})) {
           let resolvedItem = null;
@@ -721,6 +841,48 @@ async function main() {
       }
     }
   } catch { /* optional overrides */ }
+
+  for (const sp of specsOut) {
+    const seenT = new Set(sp.talents.map((t) => t.talents));
+    for (const pr of sp.presets) {
+      if (pr.talents && !seenT.has(pr.talents)) {
+        seenT.add(pr.talents);
+        sp.talents.push({ name: pr.name, talents: pr.talents, split: computeTalentSplit(pr.talents) });
+      }
+    }
+  }
+
+  console.log('[4.2/5] Fetching 9-class talent trees from wowsims/forever -> data/talents-data.json...');
+  const talentClasses = ['warrior', 'paladin', 'hunter', 'rogue', 'priest', 'shaman', 'mage', 'warlock', 'druid'];
+  const talentsByClass = {};
+  for (const ck of talentClasses) {
+    const rawTrees = await fetchJson(`${RAW_BASE}ui/sim/talents/trees/${ck}.json`);
+    let maxRow = 0;
+    let maxCol = 0;
+    const treesOut = rawTrees.map((tr) => ({
+      name: tr.name,
+      backgroundUrl: tr.backgroundUrl,
+      talents: (tr.talents || []).map((t) => {
+        const r = Number(t.location?.rowIdx || 0);
+        const c = Number(t.location?.colIdx || 0);
+        if (r > maxRow) maxRow = r;
+        if (c > maxCol) maxCol = c;
+        const sid = Number(t.spellId || 0);
+        return {
+          fieldName: t.fieldName,
+          name: t.fancyName,
+          row: r,
+          col: c,
+          maxPoints: Number(t.maxPoints || 1),
+          spellId: sid,
+          definitionId: Number(t.definitionId || 0),
+          icon: spellIconsById.get(sid) || 'inv_misc_questionmark',
+          prereq: t.prereqLocation ? { row: Number(t.prereqLocation.rowIdx), col: Number(t.prereqLocation.colIdx) } : null,
+        };
+      }),
+    }));
+    talentsByClass[ck] = { rows: maxRow + 1, cols: maxCol + 1, trees: treesOut };
+  }
 
   console.log('[4.5/5] Computing Pre-Raid Alt #1 & Alt #2 recommendations...');
   const pairedSlot = {
@@ -923,7 +1085,15 @@ async function main() {
     url: c.html_url,
   }));
 
+  const talentsData = {
+    generatedAt: nowIso,
+    commit: commitSha.slice(0, 7),
+    maxPoints: 51,
+    classes: talentsByClass,
+  };
+
   await fs.writeFile(path.join(dataDir, 'bis-data.json'), JSON.stringify(bisData));
+  await fs.writeFile(path.join(dataDir, 'talents-data.json'), JSON.stringify(talentsData));
   await fs.writeFile(logPath, JSON.stringify({ updatedAt: nowIso, entries: existingEntries.slice(0, 50), recentCommits }));
   await fs.writeFile(snapPath, JSON.stringify(newSnap));
   console.log(`Sync complete! Specs: ${specsOut.length}, Presets: ${totalPresets}, Items: ${totalGearItems}, Unresolved: ${unresolvedItems.size}/${unresolvedEnchants.size}`);

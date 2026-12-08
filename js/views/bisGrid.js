@@ -3,6 +3,7 @@ import {
   SLOT_LABELS,
   SLOT_ORDER,
   classIconUrl,
+  computeTalentSplit,
   escapeHtml,
   iconUrl,
   qualityClass,
@@ -11,7 +12,7 @@ import {
   wowheadSpellDataAttr,
   wowheadSpellUrl,
   wowheadUrl,
-} from '../constants.js?v=forever2';
+} from '../constants.js?v=forever5';
 import {
   encodeShareHash,
   evaluateRaiderAgainstPreset,
@@ -21,7 +22,8 @@ import {
   saveSelectedChar,
   state,
   toggleOwnedSlot,
-} from '../state.js?v=forever4';
+} from '../state.js?v=forever5';
+import { renderTalentViewer } from './talentViewer.js?v=forever5';
 
 function getRecentChangedMap() {
   const map = new Map();
@@ -187,8 +189,10 @@ export function renderBisGrid(root, ctx) {
 
   const cColor = CLASS_COLORS[activeSpec.classKey] || '#f59e0b';
   const talentsStr = activePreset.talents || activeSpec.talents?.[0]?.talents || '';
+  const talentsSplit = activePreset.talentSplit || computeTalentSplit(talentsStr);
   const recentDiffs = getRecentChangedMap();
   const q = state.searchQuery.trim().toLowerCase();
+  const isTalentsMode = state.bisSubView === 'talents';
 
   const presetPills = activeSpec.presets.map((p) => `
     <button class="pill ${p.id === activePreset.id ? 'active' : ''}" data-preset="${escapeHtml(p.id)}" type="button">
@@ -228,7 +232,10 @@ export function renderBisGrid(root, ctx) {
         </div>
         <div class="spec-meta-row">
           <span>Preset: <strong>${escapeHtml(activePreset.name)}</strong></span>
-          ${talentsStr ? `<button class="btn btn-sm mono" id="copyTalentsBtn" data-talents="${escapeHtml(talentsStr)}" type="button" title="Copy talent string">Talents: ${escapeHtml(talentsStr.slice(0, 24))}${talentsStr.length > 24 ? '...' : ''} &#128203;</button>` : ''}
+          <button class="btn btn-sm ${isTalentsMode ? 'btn-active' : ''}" id="openTalentsTabBtn" type="button" title="Open interactive 3-tree talent calculator for this spec">
+            Talents${talentsSplit ? ` (${escapeHtml(talentsSplit)})` : ''}
+          </button>
+          ${talentsStr ? `<button class="btn btn-sm mono" id="copyTalentsBtn" data-talents="${escapeHtml(talentsStr)}" type="button" title="Copy talent string">&#128203;</button>` : ''}
           ${activeSpec.note ? `<span style="color:#f9a8d4">${escapeHtml(activeSpec.note)}</span>` : ''}
           ${activePreset.note ? `<span>${escapeHtml(activePreset.note)}</span>` : ''}
         </div>
@@ -253,9 +260,15 @@ export function renderBisGrid(root, ctx) {
     </div>
 
     <div class="ribbon-row">
-      <div class="pill-group">${presetPills}</div>
       <div class="pill-group">
-        ${activeSpec.presets.length > 1 ? `
+        <div class="subview-toggle" role="tablist" aria-label="BiS Spec Mode">
+          <button class="subview-btn ${!isTalentsMode ? 'active' : ''}" data-bis-subview="gear" type="button">Gear Sheet</button>
+          <button class="subview-btn ${isTalentsMode ? 'active' : ''}" data-bis-subview="talents" type="button">Talent Trees</button>
+        </div>
+        ${presetPills}
+      </div>
+      <div class="pill-group">
+        ${!isTalentsMode && activeSpec.presets.length > 1 ? `
           <button class="btn btn-sm ${state.compareMode ? 'btn-active' : ''}" id="toggleCompareBtn" type="button">
             &#8644; Compare Presets
           </button>
@@ -265,11 +278,11 @@ export function renderBisGrid(root, ctx) {
             </select>
           ` : ''}
         ` : ''}
-        <button class="btn btn-sm" id="toggleAllSpecsBtn" type="button">All Specs Grid</button>
-        <button class="btn btn-sm" id="resetSortBtn" type="button">Reset Sort</button>
+        ${!isTalentsMode ? '<button class="btn btn-sm" id="toggleAllSpecsBtn" type="button">All Specs Grid</button><button class="btn btn-sm" id="resetSortBtn" type="button">Reset Sort</button>' : ''}
       </div>
     </div>
 
+    ${isTalentsMode ? '<div id="talentViewerMount"></div>' : `
     <div class="sheet-wrap sheet-wrap-tall">
       <table class="sheet">
         <thead>
@@ -357,16 +370,33 @@ export function renderBisGrid(root, ctx) {
           }).join('')}
         </tbody>
       </table>
-    </div>
+    </div>`}
   `;
 
+  if (isTalentsMode) {
+    const mount = root.querySelector('#talentViewerMount');
+    if (mount) renderTalentViewer(mount, ctx, activeSpec, activePreset, overlayRaider);
+  }
   bindBisEvents(root, ctx, activeSpec, activePreset);
 }
 
 function bindBisEvents(root, ctx, activeSpec, activePreset) {
+  root.querySelectorAll('[data-bis-subview]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.bisSubView = btn.dataset.bisSubview;
+      notify();
+    });
+  });
+
+  root.querySelector('#openTalentsTabBtn')?.addEventListener('click', () => {
+    state.bisSubView = 'talents';
+    notify();
+  });
+
   root.querySelectorAll('[data-preset]').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.selectedPresetId = btn.dataset.preset;
+      state.talentDraftSpecId = '';
       notify();
     });
   });

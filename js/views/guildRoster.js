@@ -6,6 +6,8 @@ import {
   SLOT_ORDER,
   SPEC_ICONS,
   classIconUrl,
+  compareTalentSplits,
+  computeTalentSplit,
   escapeHtml,
   iconUrl,
   qualityClass,
@@ -14,14 +16,14 @@ import {
   wowheadSpellDataAttr,
   wowheadSpellUrl,
   wowheadUrl,
-} from '../constants.js?v=forever4';
+} from '../constants.js?v=forever5';
 import {
   evaluateRaiderAgainstPreset,
   notify,
   saveLastSpec,
   saveSelectedChar,
   state,
-} from '../state.js?v=forever4';
+} from '../state.js?v=forever5';
 
 function getRaiderSpec(raider) {
   return state.data?.specs?.find((s) => s.id === raider.specId) || null;
@@ -69,6 +71,7 @@ function renderRaiderDetail(root, ctx, raider) {
               ${sp.presets.map((p) => `<option value="${escapeHtml(p.id)}" ${p.id === preset?.id ? 'selected' : ''}>${escapeHtml(p.name)} (${escapeHtml(p.phase)})</option>`).join('')}
             </select>
           ` : ''}
+          ${sp ? `<button class="btn btn-sm" id="openRaiderTalentsBtn" type="button">View Spec Talents &rarr;</button>` : ''}
           ${sp ? `<button class="btn btn-sm" id="openRaiderBisSheetBtn" type="button">Open in BiS Sheet &rarr;</button>` : ''}
           <a class="btn btn-sm btn-primary" href="${escapeHtml(raider.armoryUrl)}" target="_blank" rel="noopener">View on Armory &#8599;</a>
         </div>
@@ -82,6 +85,11 @@ function renderRaiderDetail(root, ctx, raider) {
           <span style="color:${cColor}">${escapeHtml(raider.name)}</span>
           <span class="tag tag-wowsims">Lvl ${raider.level} ${escapeHtml(raider.race)} ${escapeHtml(raider.className)}</span>
           <span class="tag tag-upgrade">${escapeHtml(raider.armorySpec || sp?.specName || 'Unknown Spec')} ${escapeHtml(raider.talentSplit || '')}</span>
+          ${(() => {
+            const targetSplit = preset?.talentSplit || computeTalentSplit(preset?.talents || sp?.talents?.[0]?.talents || '');
+            const cmp = compareTalentSplits(raider.talentSplit, targetSplit);
+            return cmp.status !== 'unknown' ? `<span class="tag tag-${cmp.status}" title="${escapeHtml(cmp.title)}">${escapeHtml(cmp.label)}</span>` : '';
+          })()}
           ${raider.specPinned ? '<span class="tag tag-custom">Pinned Spec</span>' : ''}
         </div>
         <div class="spec-meta-row">
@@ -189,6 +197,21 @@ function renderRaiderDetail(root, ctx, raider) {
     state.selectedCharacterName = raider.name;
     state.collapsedClasses.delete(sp.classKey);
     state.view = 'bis';
+    state.bisSubView = 'gear';
+    state.talentDraftSpecId = '';
+    saveLastSpec();
+    saveSelectedChar();
+    notify();
+  });
+  root.querySelector('#openRaiderTalentsBtn')?.addEventListener('click', () => {
+    if (!sp) return;
+    state.selectedSpecId = sp.id;
+    state.selectedPresetId = preset?.id || sp.presets[0]?.id || '';
+    state.selectedCharacterName = raider.name;
+    state.collapsedClasses.delete(sp.classKey);
+    state.view = 'bis';
+    state.bisSubView = 'talents';
+    state.talentDraftSpecId = '';
     saveLastSpec();
     saveSelectedChar();
     notify();
@@ -362,10 +385,19 @@ export function renderGuildRoster(root, ctx) {
                 <td class="mono">${mem.level}</td>
                 <td>
                   ${full ? `
-                    <div style="display:flex;align-items:center;gap:6px;">
+                    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                       ${specIcon ? `<img class="spec-mini-icon" src="${iconUrl(specIcon)}" alt="" loading="lazy" />` : ''}
                       <span>${escapeHtml(full.armorySpec || sp?.specName || mem.className)}</span>
                       ${full.talentSplit ? `<span class="mono" style="color:var(--text-2);font-size:11px;">${escapeHtml(full.talentSplit)}</span>` : ''}
+                      ${(() => {
+                        const tpr = getRaiderPreset(full);
+                        const tSplit = tpr?.talentSplit || computeTalentSplit(tpr?.talents || sp?.talents?.[0]?.talents || '');
+                        const cmp = compareTalentSplits(full.talentSplit, tSplit);
+                        if (cmp.status === 'match') return `<span class="tag tag-match" title="${escapeHtml(cmp.title)}">&#10003;</span>`;
+                        if (cmp.status === 'variant') return `<span class="tag tag-variant" title="${escapeHtml(cmp.title)}">Variant</span>`;
+                        if (cmp.status === 'offspec') return `<span class="tag tag-offspec" title="${escapeHtml(cmp.title)}">Off-Spec?</span>`;
+                        return '';
+                      })()}
                       ${full.specPinned ? '<span class="tag tag-custom">Pinned</span>' : ''}
                     </div>
                   ` : `<span style="color:${cColor}">${escapeHtml(mem.className)}</span>`}
