@@ -12,7 +12,7 @@ import {
   wowheadSpellDataAttr,
   wowheadSpellUrl,
   wowheadUrl,
-} from '../constants.js?v=forever5';
+} from '../constants.js?v=forever6';
 import {
   encodeShareHash,
   evaluateRaiderAgainstPreset,
@@ -22,8 +22,8 @@ import {
   saveSelectedChar,
   state,
   toggleOwnedSlot,
-} from '../state.js?v=forever5';
-import { renderTalentViewer } from './talentViewer.js?v=forever5';
+} from '../state.js?v=forever6';
+import { renderTalentViewer } from './talentViewer.js?v=forever6';
 
 function getRecentChangedMap() {
   const map = new Map();
@@ -79,7 +79,7 @@ function renderAllSpecsOverview() {
   const q = state.searchQuery.trim().toLowerCase();
   const rows = [];
   for (const spec of state.data.specs) {
-    if (state.roleFilter !== 'All' && spec.role !== state.roleFilter) continue;
+    if (state.roleFilter !== 'All' && (state.roleFilter === 'DPS' ? !spec.role.includes('DPS') : spec.role !== state.roleFilter)) continue;
     for (const preset of spec.presets) {
       for (const slot of SLOT_ORDER) {
         const sl = preset.slots?.[slot];

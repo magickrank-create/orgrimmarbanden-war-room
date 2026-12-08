@@ -16,14 +16,14 @@ import {
   wowheadSpellDataAttr,
   wowheadSpellUrl,
   wowheadUrl,
-} from '../constants.js?v=forever5';
+} from '../constants.js?v=forever6';
 import {
   evaluateRaiderAgainstPreset,
   notify,
   saveLastSpec,
   saveSelectedChar,
   state,
-} from '../state.js?v=forever5';
+} from '../state.js?v=forever6';
 
 function getRaiderSpec(raider) {
   return state.data?.specs?.find((s) => s.id === raider.specId) || null;

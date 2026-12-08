@@ -11,8 +11,8 @@ import {
   sourceTagClass,
   wowheadItemDataAttr,
   wowheadUrl,
-} from './constants.js?v=forever5';
-import { exportWorkbook } from './exportXlsx.js?v=forever5';
+} from './constants.js?v=forever6';
+import { exportWorkbook } from './exportXlsx.js?v=forever6';
 import {
   applyShareHashIfPresent,
   loadPersistedState,
@@ -24,13 +24,13 @@ import {
   saveSidebarCollapsed,
   state,
   subscribe,
-} from './state.js?v=forever5';
-import { renderBisGrid } from './views/bisGrid.js?v=forever5';
-import { renderBossLoot } from './views/bossLoot.js?v=forever5';
-import { renderChangelog } from './views/changelog.js?v=forever5';
-import { renderConsumables } from './views/consumables.js?v=forever5';
-import { renderGuildRoster } from './views/guildRoster.js?v=forever5';
-import { renderOverrideStudio } from './views/overrideStudio.js?v=forever5';
+} from './state.js?v=forever6';
+import { renderBisGrid } from './views/bisGrid.js?v=forever6';
+import { renderBossLoot } from './views/bossLoot.js?v=forever6';
+import { renderChangelog } from './views/changelog.js?v=forever6';
+import { renderConsumables } from './views/consumables.js?v=forever6';
+import { renderGuildRoster } from './views/guildRoster.js?v=forever6';
+import { renderOverrideStudio } from './views/overrideStudio.js?v=forever6';
 
 const appEl = document.getElementById('app');
 const viewRoot = document.getElementById('viewRoot');
