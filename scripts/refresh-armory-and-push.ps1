@@ -14,6 +14,7 @@ $ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $PSScriptRoot
 & (Join-Path $PSScriptRoot 'sync-armory.ps1') -ProjectRoot $root
+& (Join-Path $PSScriptRoot 'build-dump.ps1') -ProjectRoot $root
 
 $token = $env:GITHUB_TOKEN
 if (-not $token) {
