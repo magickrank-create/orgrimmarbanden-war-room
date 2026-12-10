@@ -154,7 +154,11 @@ const FALLBACK_EP_WEIGHTS = {
 };
 
 async function fetchText(url) {
-  const res = await fetch(url, { headers: HEADERS });
+  const hdrs = { ...HEADERS };
+  if (url.startsWith('https://api.github.com/') && process.env.GITHUB_TOKEN) {
+    hdrs.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+  }
+  const res = await fetch(url, { headers: hdrs });
   if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
   return res.text();
 }

@@ -38,6 +38,9 @@ jobs:
           node-version: '22'
 
       - name: Sync latest presets & database from wowsims/forever
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/sync-wowsims.mjs
 
       - name: Sync Orgrimmarbanden roster & gear from armorywowforever.com
