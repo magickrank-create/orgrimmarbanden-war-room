@@ -1,5 +1,5 @@
-import { CLASS_COLORS, classIconUrl, escapeHtml, iconUrl, wowheadItemDataAttr, wowheadUrl } from '../constants.js?v=forever12';
-import { notify, saveLastSpec, state } from '../state.js?v=forever12';
+import { CLASS_COLORS, classIconUrl, escapeHtml, iconUrl, wowheadItemDataAttr, wowheadUrl } from '../constants.js?v=forever13';
+import { notify, saveLastSpec, state } from '../state.js?v=forever13';
 
 let plannerHours = 3;
 let plannerWipes = 4;
@@ -11,7 +11,7 @@ const CONJURED_UNIQUE_IDS = new Set([9421, 13701]);
 // 5-charge caster/healer weapon oils
 const FIVE_CHARGE_OIL_IDS = new Set([20747, 20748, 20749, 20750]);
 // Rogue / weapon poisons
-const POISON_IDS = new Set([8928, 8985]);
+const POISON_IDS = new Set([8928, 8985, 20844]);
 // Duration-specific categories
 const THIRTY_MIN_ELIXIR_IDS = new Set([9088]);
 const CLASSIC_15M_FOOD_IDS = new Set([20452, 13933, 13935, 13931]);
@@ -98,6 +98,8 @@ function buildShoppingList(spec, hours, wipes) {
   }
   if (c.mh_imbue) push(c.mh_imbue, classifyImbue(c.mh_imbue, hours, false));
   if (c.oh_imbue) push(c.oh_imbue, classifyImbue(c.oh_imbue, hours, false));
+  if (c.mh_class_imbue) push(c.mh_class_imbue, classifyImbue(c.mh_class_imbue, hours, false));
+  if (c.oh_class_imbue) push(c.oh_class_imbue, classifyImbue(c.oh_class_imbue, hours, false));
   if (c.swap_mh_imbue) push(c.swap_mh_imbue, classifyImbue(c.swap_mh_imbue, hours, true));
 
   const potCount = [c.offensive_pot, c.resource_pot, c.defensive_pot].filter(Boolean).length;
@@ -242,7 +244,7 @@ export function renderConsumables(root, ctx) {
                   </td>
                   <td>${renderMatrixCell([sc.flask, ...asArray(sc.elixir)])}</td>
                   <td>${renderMatrixCell([sc.food])}</td>
-                  <td>${renderMatrixCell([sc.mh_imbue, sc.oh_imbue, sc.swap_mh_imbue])}</td>
+                  <td>${renderMatrixCell([sc.mh_imbue, sc.oh_imbue, sc.mh_class_imbue, sc.oh_class_imbue, sc.swap_mh_imbue])}</td>
                   <td>${renderMatrixCell([sc.offensive_pot, sc.resource_pot, sc.defensive_pot, ...asArray(sc.conjured), ...asArray(sc.conjured_items), sc.explosive, ...asArray(sc.extra), ...asArray(sc.potions)])}</td>
                 </tr>
               `;
@@ -259,8 +261,10 @@ export function renderConsumables(root, ctx) {
     ].filter(Boolean).join('');
 
     const imbueTiles = [
-      renderConsumeTile('Main Hand Imbue', c.mh_imbue),
-      renderConsumeTile('Off Hand Imbue', c.oh_imbue),
+      renderConsumeTile(c.mh_class_imbue ? 'MH Oil / Stone' : 'Main Hand Imbue', c.mh_imbue),
+      renderConsumeTile(c.oh_class_imbue ? 'OH Oil / Stone' : 'Off Hand Imbue', c.oh_imbue),
+      renderConsumeTile('MH Class / Scroll Imbue', c.mh_class_imbue),
+      renderConsumeTile('OH Class / Scroll Imbue', c.oh_class_imbue),
       renderConsumeTile('Swap MH Imbue', c.swap_mh_imbue),
     ].filter(Boolean).join('');
 

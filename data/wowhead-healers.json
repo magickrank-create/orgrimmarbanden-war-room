@@ -90,6 +90,9 @@
       "enchantsGuideUrl": "https://www.wowhead.com/forever/guide/classes/priest/holy/enchants-consumables-pve-healer",
       "note": "Synced from Wowhead Forever Phase 1 Holy & Discipline Priest BiS guides.",
       "replaceExistingPresets": true,
+      "consumables": {
+        "flask": "Flask of Distilled Wisdom"
+      },
       "presets": [
         {
           "name": "Holy (Wowhead BiS)",
@@ -154,6 +157,14 @@
       "enchantsGuideUrl": "https://www.wowhead.com/forever/guide/classes/paladin/holy/enchants-consumables-pve-healer",
       "note": "Synced from Wowhead Forever Pre-Raid Holy Paladin BiS & Enchants guides.",
       "replaceExistingPresets": true,
+      "consumables": {
+        "flask": "Flask of Distilled Wisdom",
+        "food": "Soaring Pamplona",
+        "elixirs": ["Greater Cleric's Elixir", "Greater Mageblood Elixir", "Elixir of the Owl", "Elixir of Cunning"],
+        "resourcePot": "Major Mana Potion",
+        "conjured": "Demonic Rune",
+        "mhImbue": "Brilliant Mana Oil"
+      },
       "presets": [
         {
           "name": "Pre-Raid BiS (Wowhead)",

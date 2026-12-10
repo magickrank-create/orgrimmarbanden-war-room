@@ -662,6 +662,12 @@ $ItemSlugAliases = @{
     'horn_of_veho' = 275736  # Horn of Ve'han renamed in db.json while feralbear bear.gear.siml kept old slug
 }
 
+$SpecConsumableFallbacks = @{
+    'rogue/dps'          = @{ flask = 274274 }  # Flask of Natural Aggression
+    'warrior/dps'        = @{ flask = 274274 }  # Flask of Natural Aggression
+    'warrior/protection' = @{ flask = 13510 }   # Flask of the Titans
+}
+
 $Script:UnresolvedItems = New-Object System.Collections.Generic.HashSet[string]
 $Script:UnresolvedEnchants = New-Object System.Collections.Generic.HashSet[string]
 
@@ -841,30 +847,75 @@ function Parse-SimlDocument([string]$Text) {
     }
     $lines = $Text -split "`r?`n"
     $section = ''
+    $pending = @{ key = ''; buf = '' }
+    $consumeKeyRe = '^(flask|food|elixir|extra|conjured|conjured_items|potions|resource_pot|offensive_pot|defensive_pot|mh_imbue|oh_imbue|mh_weapon_imbue|oh_weapon_imbue|swap_mh_imbue|explosive)\s+(.+)$'
+
+    $flushConsume = {
+        if (-not $pending.key) { return }
+        $normKey = switch ($pending.key) {
+            'mh_weapon_imbue' { 'mh_class_imbue' }
+            'oh_weapon_imbue' { 'oh_class_imbue' }
+            default { $pending.key }
+        }
+        $bufText = $pending.buf
+        $pending.key = ''
+        $pending.buf = ''
+
+        # Skip sim option pools (not raid night shopping list items)
+        if ($normKey -in @('potions', 'conjured_items')) { return }
+
+        $vals = $bufText -split '\s*,\s*'
+        $resolvedList = New-Object System.Collections.ArrayList
+        $seenIds = New-Object System.Collections.Generic.HashSet[int]
+        foreach ($v in $vals) {
+            $vt = $v.Trim().TrimEnd(',')
+            if (-not $vt) { continue }
+            $cObj = Resolve-ConsumableSlug $vt
+            if ($cObj) {
+                $fmt = Format-ResolvedConsumable $cObj 'wowsims'
+                if ($seenIds.Add([int]$fmt.id)) {
+                    [void]$resolvedList.Add($fmt)
+                }
+            }
+        }
+        if ($resolvedList.Count -gt 0) {
+            if ($normKey -in @('elixir', 'extra')) {
+                $res.consumables[$normKey] = @($resolvedList.ToArray())
+            } else {
+                $res.consumables[$normKey] = $resolvedList[0]
+            }
+        }
+    }
+
     foreach ($rawLine in $lines) {
         $noComment = ($rawLine -replace '//.*$', '')
         $trimmed = $noComment.Trim()
         if (-not $trimmed) { continue }
 
         if ($trimmed -match '^talents\s+"([^"]+)"') {
+            & $flushConsume
             $res.talents = $Matches[1]
             continue
         }
         if ($trimmed -match '^use\s+"([^"]+)"') {
+            & $flushConsume
             $res.uses += $Matches[1]
             continue
         }
         if ($trimmed -match '^([a-zA-Z0-9_]+):$') {
+            & $flushConsume
             $section = $Matches[1].ToLowerInvariant()
             continue
         }
         if ($rawLine -notmatch '^\s' -and $trimmed -match '^(siml|spec|talents|use)\b') {
+            & $flushConsume
             $section = ''
             continue
         }
         if ($rawLine -notmatch '^\s' -and $trimmed -match '^[a-z0-9_]+\s+[a-z0-9_]+') {
             # Standalone .gear.siml file has no "gear:" header
             if ($SlotNames -contains (($trimmed -split '\s+')[0].ToLowerInvariant())) {
+                & $flushConsume
                 [void]$res.gearLines.Add($trimmed)
                 continue
             }
@@ -873,24 +924,21 @@ function Parse-SimlDocument([string]$Text) {
         if ($section -eq 'gear') {
             [void]$res.gearLines.Add($trimmed)
         } elseif ($section -eq 'consumables') {
-            if ($trimmed -match '^([a-z_]+)\s+(.+)$') {
-                $key = $Matches[1].ToLowerInvariant()
-                $vals = $Matches[2] -split '\s*,\s*'
-                $resolvedList = @()
-                foreach ($v in $vals) {
-                    $cObj = Resolve-ConsumableSlug $v
-                    if ($cObj) { $resolvedList += (Format-ResolvedConsumable $cObj 'wowsims') }
-                }
-                if ($resolvedList.Count -gt 0) {
-                    if ($key -in @('elixir', 'extra')) {
-                        $res.consumables[$key] = $resolvedList
-                    } else {
-                        $res.consumables[$key] = $resolvedList[0]
-                    }
-                }
+            if ($pending.key -and ($trimmed -match $consumeKeyRe)) {
+                & $flushConsume
+            }
+            if ($pending.key) {
+                $pending.buf = "$($pending.buf) $trimmed"
+            } elseif ($trimmed -match '^([a-z_]+)\s+(.+)$') {
+                $pending.key = $Matches[1].ToLowerInvariant()
+                $pending.buf = $Matches[2].Trim()
+            }
+            if ($pending.key -and -not $pending.buf.TrimEnd().EndsWith(',')) {
+                & $flushConsume
             }
         }
     }
+    & $flushConsume
     return $res
 }
 
@@ -907,11 +955,13 @@ function Parse-PresetsTsConsumables([string]$TsText) {
         'conjuredId'      = 'conjured'
         'explosiveId'     = 'explosive'
         'mhImbueId'       = 'mh_imbue'
-        'mhWeaponImbueId' = 'mh_imbue'
+        'mhWeaponImbueId' = 'mh_class_imbue'
         'ohImbueId'       = 'oh_imbue'
-        'ohWeaponImbueId' = 'oh_imbue'
+        'ohWeaponImbueId' = 'oh_class_imbue'
+        'swapMhImbueId'   = 'swap_mh_imbue'
         'resourcePotId'   = 'resource_pot'
         'offensivePotId'  = 'offensive_pot'
+        'defensivePotId'  = 'defensive_pot'
     }
     foreach ($prop in $singleMap.Keys) {
         $pm = [regex]::Match($body, "$prop\s*:\s*Consumables\.(\w+)\.id")
@@ -1193,6 +1243,16 @@ foreach ($sid in ($specPaths.Keys | Sort-Object)) {
         if ($defaultsParsed.consumables.Count -gt 0) {
             foreach ($ck in $defaultsParsed.consumables.Keys) {
                 $defaultConsumes[$ck] = $defaultsParsed.consumables[$ck]
+            }
+        }
+    }
+    if ($SpecConsumableFallbacks.ContainsKey($sid)) {
+        $fbMap = $SpecConsumableFallbacks[$sid]
+        foreach ($fk in $fbMap.Keys) {
+            if (-not $defaultConsumes.Contains($fk)) {
+                $cid = [int]$fbMap[$fk]
+                $cObj = if ($consumablesById.ContainsKey($cid)) { $consumablesById[$cid] } elseif ($itemsById.ContainsKey($cid)) { $itemsById[$cid] } else { $null }
+                if ($cObj) { $defaultConsumes[$fk] = Format-ResolvedConsumable $cObj 'wowsims' }
             }
         }
     }

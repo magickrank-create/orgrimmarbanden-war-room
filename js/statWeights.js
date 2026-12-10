@@ -1,5 +1,5 @@
-import { SLOT_LABELS, escapeHtml } from './constants.js?v=forever12';
-import { matchArmoryItem, state } from './state.js?v=forever12';
+import { SLOT_LABELS, escapeHtml } from './constants.js?v=forever13';
+import { matchArmoryItem, state } from './state.js?v=forever13';
 
 export const STORAGE_CUSTOM_EP = 'wowforever_bis_custom_ep_v1';
 

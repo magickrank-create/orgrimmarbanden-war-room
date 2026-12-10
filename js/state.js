@@ -1,4 +1,4 @@
-import { SLOT_ORDER } from './constants.js?v=forever12';
+import { SLOT_ORDER } from './constants.js?v=forever13';
 
 const STORAGE_OWNED = 'wowforever_bis_owned_v1';
 const STORAGE_DENSITY = 'wowforever_bis_density_v1';

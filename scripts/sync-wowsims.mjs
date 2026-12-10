@@ -549,6 +549,12 @@ async function main() {
     horn_of_veho: 275736, // Horn of Ve'han renamed in db.json while feralbear bear.gear.siml kept old slug
   };
 
+  const SPEC_CONSUMABLE_FALLBACKS = {
+    'rogue/dps': { flask: 274274 },          // Flask of Natural Aggression
+    'warrior/dps': { flask: 274274 },        // Flask of Natural Aggression
+    'warrior/protection': { flask: 13510 },  // Flask of the Titans
+  };
+
   const unresolvedItems = new Set();
   const unresolvedEnchants = new Set();
 
@@ -604,29 +610,69 @@ async function main() {
   function parseSimlDocument(text) {
     const res = { talents: '', uses: [], gearLines: [], consumables: {} };
     let section = '';
+    let pendingKey = '';
+    let pendingBuf = '';
+
+    const flushConsume = () => {
+      if (!pendingKey) return;
+      const normKey = pendingKey === 'mh_weapon_imbue'
+        ? 'mh_class_imbue'
+        : pendingKey === 'oh_weapon_imbue'
+          ? 'oh_class_imbue'
+          : pendingKey;
+      const bufText = pendingBuf;
+      pendingKey = '';
+      pendingBuf = '';
+
+      if (normKey === 'potions' || normKey === 'conjured_items') return;
+
+      const seenIds = new Set();
+      const list = [];
+      for (const v of bufText.split(/\s*,\s*/)) {
+        const vt = v.trim();
+        if (!vt) continue;
+        const fmt = formatResolvedConsumable(resolveConsumableSlug(vt), 'wowsims');
+        if (fmt && !seenIds.has(Number(fmt.id))) {
+          seenIds.add(Number(fmt.id));
+          list.push(fmt);
+        }
+      }
+      if (list.length) res.consumables[normKey] = (normKey === 'elixir' || normKey === 'extra') ? list : list[0];
+    };
+
     for (const rawLine of text.split(/\r?\n/)) {
       const clean = rawLine.replace(/\/\/.*$/, '');
       const trimmed = clean.trim();
       if (!trimmed) continue;
       const tMatch = trimmed.match(/^talents\s+"([^"]+)"/);
-      if (tMatch) { res.talents = tMatch[1]; continue; }
+      if (tMatch) { flushConsume(); res.talents = tMatch[1]; continue; }
       const uMatch = trimmed.match(/^use\s+"([^"]+)"/);
-      if (uMatch) { res.uses.push(uMatch[1]); continue; }
+      if (uMatch) { flushConsume(); res.uses.push(uMatch[1]); continue; }
       const sMatch = trimmed.match(/^([a-zA-Z0-9_]+):$/);
-      if (sMatch) { section = sMatch[1].toLowerCase(); continue; }
-      if (!/^\s/.test(rawLine) && /^(siml|spec|talents|use)\b/.test(trimmed)) { section = ''; continue; }
+      if (sMatch) { flushConsume(); section = sMatch[1].toLowerCase(); continue; }
+      if (!/^\s/.test(rawLine) && /^(siml|spec|talents|use)\b/.test(trimmed)) { flushConsume(); section = ''; continue; }
       const firstTok = trimmed.split(/\s+/)[0].toLowerCase();
-      if (!/^\s/.test(rawLine) && SLOT_NAMES.includes(firstTok)) { res.gearLines.push(trimmed); continue; }
+      if (!/^\s/.test(rawLine) && SLOT_NAMES.includes(firstTok)) { flushConsume(); res.gearLines.push(trimmed); continue; }
       if (section === 'gear') res.gearLines.push(trimmed);
       else if (section === 'consumables') {
-        const kv = trimmed.match(/^([a-z_]+)\s+(.+)$/);
-        if (kv) {
-          const key = kv[1].toLowerCase();
-          const list = kv[2].split(/\s*,\s*/).map((v) => formatResolvedConsumable(resolveConsumableSlug(v), 'wowsims')).filter(Boolean);
-          if (list.length) res.consumables[key] = (key === 'elixir' || key === 'extra') ? list : list[0];
+        if (pendingKey && /^(flask|food|elixir|extra|conjured|conjured_items|potions|resource_pot|offensive_pot|defensive_pot|mh_imbue|oh_imbue|mh_weapon_imbue|oh_weapon_imbue|swap_mh_imbue|explosive)\s+/.test(trimmed)) {
+          flushConsume();
+        }
+        if (pendingKey) {
+          pendingBuf = `${pendingBuf} ${trimmed}`;
+        } else {
+          const kv = trimmed.match(/^([a-z_]+)\s+(.+)$/);
+          if (kv) {
+            pendingKey = kv[1].toLowerCase();
+            pendingBuf = kv[2].trim();
+          }
+        }
+        if (pendingKey && !pendingBuf.trimEnd().endsWith(',')) {
+          flushConsume();
         }
       }
     }
+    flushConsume();
     return res;
   }
 
@@ -707,8 +753,9 @@ async function main() {
     const body = m[1];
     const singleMap = {
       flaskId: 'flask', foodId: 'food', conjuredId: 'conjured', explosiveId: 'explosive',
-      mhImbueId: 'mh_imbue', mhWeaponImbueId: 'mh_imbue', ohImbueId: 'oh_imbue',
-      ohWeaponImbueId: 'oh_imbue', resourcePotId: 'resource_pot', offensivePotId: 'offensive_pot',
+      mhImbueId: 'mh_imbue', mhWeaponImbueId: 'mh_class_imbue', ohImbueId: 'oh_imbue',
+      ohWeaponImbueId: 'oh_class_imbue', swapMhImbueId: 'swap_mh_imbue',
+      resourcePotId: 'resource_pot', offensivePotId: 'offensive_pot', defensivePotId: 'defensive_pot',
     };
     for (const [prop, key] of Object.entries(singleMap)) {
       const pm = body.match(new RegExp(`${prop}\\s*:\\s*Consumables\\.(\\w+)\\.id`));
@@ -937,6 +984,14 @@ async function main() {
         }
       }
       Object.assign(defaultConsumes, defaultsParsed.consumables);
+    }
+    if (SPEC_CONSUMABLE_FALLBACKS[sid]) {
+      for (const [fk, cid] of Object.entries(SPEC_CONSUMABLE_FALLBACKS[sid])) {
+        if (!defaultConsumes[fk]) {
+          const cObj = consumablesById.get(Number(cid)) || itemsById.get(Number(cid));
+          if (cObj) defaultConsumes[fk] = formatResolvedConsumable(cObj, 'wowsims');
+        }
+      }
     }
 
     const gearLabelMap = new Map();
