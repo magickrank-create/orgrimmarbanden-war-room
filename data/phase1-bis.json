@@ -1,0 +1,632 @@
+{
+  "credit": "Phase 1 sim data & stat weights credited to SixtySim (sixtysim.com) and Wowhead Forever.",
+  "gameBuild": "1.60.1.71427",
+  "specs": {
+    "paladin/holy": {
+      "presets": [
+        {
+          "name": "Phase 1 Raid BiS",
+          "phase": "Phase 1",
+          "origin": "wowhead",
+          "talentName": "Holy / Illumination",
+          "talentSplit": "34/17/0",
+          "guideUrl": "https://www.wowhead.com/forever/guide/classes/paladin/holy/bis-gear",
+          "enchantsGuideUrl": "https://www.wowhead.com/forever/guide/classes/paladin/holy/enchants-consumables-pve-healer",
+          "epPresetName": "SixtySim P1 - Holy (Single-Target)",
+          "note": "Wowhead Forever Phase 1 Raid BiS (Horde; 1H Matron's Call + Evergreen Shield).",
+          "slots": {
+            "head": { "itemId": 226981, "enchantEffectId": 2544, "altIds": [252561, 280936] },
+            "neck": { "itemId": 278453, "enchantEffectId": 8219, "altIds": [18723, 1443] },
+            "shoulder": { "itemId": 280935, "altIds": [272107, 278442] },
+            "back": { "itemId": 18510, "enchantEffectId": 1888, "altIds": [278317, 17078] },
+            "chest": { "itemId": 280934, "enchantEffectId": 1893, "altIds": [278422, 280027] },
+            "wrist": { "itemId": 278321, "enchantEffectId": 2566, "altIds": [278657, 279511] },
+            "hands": { "itemId": 274250, "enchantEffectId": 8492, "altIds": [278938, 278947] },
+            "waist": { "itemId": 278272, "altIds": [14553, 278295] },
+            "legs": { "itemId": 280933, "enchantEffectId": 2544, "altIds": [278414, 250600] },
+            "feet": { "itemId": 280932, "enchantEffectId": 8492, "altIds": [279496, 279492] },
+            "finger1": { "itemId": 280213, "altIds": [278519, 16058] },
+            "finger2": { "itemId": 275983, "altIds": [278519, 16058] },
+            "trinket1": { "itemId": 272439, "altIds": [11819, 11832] },
+            "trinket2": { "itemId": 18472, "altIds": [11819, 11832] },
+            "main_hand": { "itemId": 278551, "enchantEffectId": 8217, "altIds": [18717, 276404], "note": "1H setup uses Revelation; 2H alts use Mighty Healing Power" },
+            "off_hand": { "itemId": 279262, "enchantEffectId": 7661, "altIds": [19312, 278405] },
+            "ranged": { "itemId": 279248, "altIds": [272436, 228175] }
+          }
+        }
+      ]
+    },
+    "druid/restoration": {
+      "presets": [
+        {
+          "name": "Phase 1 Raid BiS",
+          "phase": "Phase 1",
+          "origin": "wowhead",
+          "talentName": "Resto / Wild Growth",
+          "talentSplit": "0/11/40",
+          "guideUrl": "https://www.wowhead.com/forever/guide/classes/druid/restoration/bis-gear",
+          "enchantsGuideUrl": "https://www.wowhead.com/forever/guide/classes/druid/restoration/enchants-consumables-pve-healer",
+          "epPresetName": "SixtySim P1 - Resto (Single-Target)",
+          "note": "Wowhead Forever Phase 1 Raid BiS (2H Staff: Taldramir, the Whispering Wood).",
+          "slots": {
+            "head": { "itemId": 280977, "enchantEffectId": 1510, "altIds": [252561, 278318] },
+            "neck": { "itemId": 278913, "enchantEffectId": 8219, "altIds": [18723, 13960] },
+            "shoulder": { "itemId": 280976, "enchantEffectId": 2488, "altIds": [279487, 278263] },
+            "back": { "itemId": 278317, "enchantEffectId": 1888, "altIds": [280205, 18510] },
+            "chest": { "itemId": 280974, "enchantEffectId": 1891, "altIds": [278420, 278255] },
+            "wrist": { "itemId": 278505, "enchantEffectId": 2566, "altIds": [278434, 226782] },
+            "hands": { "itemId": 280965, "enchantEffectId": 8492, "altIds": [278947, 278508] },
+            "waist": { "itemId": 278272, "altIds": [279491, 14553] },
+            "legs": { "itemId": 280971, "enchantEffectId": 1510, "altIds": [278448, 278408] },
+            "feet": { "itemId": 278522, "enchantEffectId": 8737, "altIds": [278455, 278556] },
+            "finger1": { "itemId": 278498, "altIds": [278519, 275979] },
+            "finger2": { "itemId": 275983, "altIds": [278519, 275979] },
+            "trinket1": { "itemId": 272439, "altIds": [11832, 18470] },
+            "trinket2": { "itemId": 19288, "altIds": [11832, 18470] },
+            "main_hand": { "itemId": 266153, "enchantEffectId": 8216, "altIds": [266152, 266151], "note": "2H Staff; 1H+OH alt: Fang of the Forlorn + Lei of the Lifegiver" },
+            "ranged": { "itemId": 279250, "altIds": [272429, 249396] }
+          }
+        }
+      ]
+    },
+    "rogue/dps": {
+      "presets": [
+        {
+          "name": "Subtlety (Phase 1)",
+          "phase": "Phase 1",
+          "origin": "sixtysim",
+          "talentName": "Subtlety (Hemo)",
+          "talentSplit": "12/8/31",
+          "guideUrl": "https://sixtysim.com/guides/rogue/subtlety/gear/",
+          "epPresetName": "SixtySim P1 - Subtlety",
+          "note": "SixtySim Horde Phase 1 BiS (1,265.0 DPS · avg ilvl 65.2). Non-Engi trinket alts listed in Alts.",
+          "slots": {
+            "head": { "itemId": 280877, "enchantEffectId": 1508, "altIds": [278237, 279253] },
+            "neck": { "itemId": 18205, "enchantEffectId": 904, "altIds": [278271, 18404] },
+            "shoulder": { "itemId": 280876, "altIds": [272105, 20194] },
+            "back": { "itemId": 18204, "enchantEffectId": 7667, "altIds": [278259, 278215] },
+            "chest": { "itemId": 280879, "enchantEffectId": 1891, "altIds": [278935, 252483] },
+            "wrist": { "itemId": 19587, "enchantEffectId": 7656, "altIds": [278435, 18375] },
+            "hands": { "itemId": 273929, "enchantEffectId": 8206, "altIds": [272099, 278390] },
+            "waist": { "itemId": 272395, "altIds": [20190, 278616] },
+            "legs": { "itemId": 278294, "enchantEffectId": 1508, "altIds": [22740, 18736] },
+            "feet": { "itemId": 280878, "enchantEffectId": 1887, "altIds": [278480, 278503] },
+            "finger1": { "itemId": 275981, "altIds": [278311, 13098] },
+            "finger2": { "itemId": 19325, "altIds": [278311, 13098] },
+            "trinket1": { "itemId": 16022, "altIds": [22321, 19289], "note": "Engineering trinket (see Alts for non-Engi BiS)" },
+            "trinket2": { "itemId": 10725, "altIds": [19289, 22321], "note": "Engineering trinket (see Alts for non-Engi BiS)" },
+            "main_hand": { "itemId": 278218, "enchantEffectId": 1900, "altIds": [272452, 272597] },
+            "off_hand": { "itemId": 18202, "enchantEffectId": 2564, "altIds": [272684, 13368] },
+            "ranged": { "itemId": 228165, "altIds": [272594, 272595] }
+          }
+        },
+        {
+          "name": "Combat (Phase 1)",
+          "phase": "Phase 1",
+          "origin": "sixtysim",
+          "talentName": "Combat Swords",
+          "talentSplit": "21/30/0",
+          "guideUrl": "https://sixtysim.com/guides/rogue/combat/gear/",
+          "epPresetName": "SixtySim P1 - Combat",
+          "note": "SixtySim Horde Phase 1 BiS (1,226.7 DPS · avg ilvl 64.0). Non-Engi trinket alts listed in Alts.",
+          "slots": {
+            "head": { "itemId": 280877, "enchantEffectId": 2543, "altIds": [278237, 279253] },
+            "neck": { "itemId": 278271, "enchantEffectId": 904, "altIds": [18404, 278475] },
+            "shoulder": { "itemId": 280876, "altIds": [272105, 20194] },
+            "back": { "itemId": 18204, "enchantEffectId": 7667, "altIds": [278962, 278259] },
+            "chest": { "itemId": 278935, "enchantEffectId": 1891, "altIds": [278509, 252483] },
+            "wrist": { "itemId": 19587, "enchantEffectId": 7656, "altIds": [278435, 18375] },
+            "hands": { "itemId": 273929, "enchantEffectId": 8206, "altIds": [278390, 272099] },
+            "waist": { "itemId": 272395, "altIds": [278616, 20190] },
+            "legs": { "itemId": 273928, "enchantEffectId": 1508, "altIds": [278294, 22740] },
+            "feet": { "itemId": 280878, "enchantEffectId": 1887, "altIds": [278480, 278211] },
+            "finger1": { "itemId": 278426, "altIds": [278311, 275981] },
+            "finger2": { "itemId": 19325, "altIds": [275981, 278311] },
+            "trinket1": { "itemId": 22321, "altIds": [19289, 16022] },
+            "trinket2": { "itemId": 10725, "altIds": [19289, 11815], "note": "Engineering trinket (see Alts for non-Engi BiS)" },
+            "main_hand": { "itemId": 272597, "enchantEffectId": 1900, "altIds": [272600, 272452] },
+            "off_hand": { "itemId": 278218, "enchantEffectId": 1900, "altIds": [278220, 272596] },
+            "ranged": { "itemId": 228165, "altIds": [272594, 272595] }
+          }
+        },
+        {
+          "name": "Assassination (Phase 1)",
+          "phase": "Phase 1",
+          "origin": "sixtysim",
+          "talentName": "Mutilate",
+          "talentSplit": "31/20/0",
+          "guideUrl": "https://sixtysim.com/guides/rogue/assassination/gear/",
+          "epPresetName": "SixtySim P1 - Assassination",
+          "note": "SixtySim Horde Phase 1 BiS (1,171.7 DPS · avg ilvl 63.8). Non-Engi trinket alts listed in Alts.",
+          "slots": {
+            "head": { "itemId": 280877, "enchantEffectId": 1508, "altIds": [278237, 279253] },
+            "neck": { "itemId": 278271, "enchantEffectId": 904, "altIds": [18404, 278475] },
+            "shoulder": { "itemId": 280876, "altIds": [272105, 20194] },
+            "back": { "itemId": 18204, "enchantEffectId": 7667, "altIds": [278962, 278215] },
+            "chest": { "itemId": 278935, "enchantEffectId": 1891, "altIds": [252483, 278509] },
+            "wrist": { "itemId": 278435, "enchantEffectId": 7656, "altIds": [19587, 18375] },
+            "hands": { "itemId": 273929, "enchantEffectId": 8206, "altIds": [278390, 867] },
+            "waist": { "itemId": 272395, "altIds": [278616, 20190] },
+            "legs": { "itemId": 273928, "enchantEffectId": 1508, "altIds": [278294, 22740] },
+            "feet": { "itemId": 280878, "enchantEffectId": 1887, "altIds": [278480, 226831] },
+            "finger1": { "itemId": 278311, "altIds": [278426, 275981] },
+            "finger2": { "itemId": 19325, "altIds": [278426, 275981] },
+            "trinket1": { "itemId": 22321, "altIds": [19289, 16022] },
+            "trinket2": { "itemId": 10725, "altIds": [19289, 13965], "note": "Engineering trinket (see Alts for non-Engi BiS)" },
+            "main_hand": { "itemId": 12590, "enchantEffectId": 1900, "altIds": [228162, 14555] },
+            "off_hand": { "itemId": 272596, "enchantEffectId": 1900, "altIds": [280021, 12783] },
+            "ranged": { "itemId": 228165, "altIds": [278666, 272594] }
+          }
+        }
+      ]
+    },
+    "warlock/dps": {
+      "presets": [
+        {
+          "name": "Demonology (Phase 1)",
+          "phase": "Phase 1",
+          "origin": "sixtysim",
+          "talentName": "Demonic Pact",
+          "talentSplit": "2/31/18",
+          "guideUrl": "https://sixtysim.com/guides/warlock/demonology/gear/",
+          "epPresetName": "SixtySim P1 - Demonology",
+          "note": "SixtySim Horde Phase 1 BiS (1,099.9 DPS · avg ilvl 66.8). Non-Engi trinket alts listed in Alts.",
+          "slots": {
+            "head": { "itemId": 280887, "enchantEffectId": 2544, "altIds": [278615, 22267] },
+            "neck": { "itemId": 278546, "enchantEffectId": 8218, "altIds": [22403, 18404] },
+            "shoulder": { "itemId": 280882, "altIds": [19050, 18681] },
+            "back": { "itemId": 278539, "altIds": [278270, 18204] },
+            "chest": { "itemId": 280883, "enchantEffectId": 8492, "altIds": [278236, 14153] },
+            "wrist": { "itemId": 278210, "enchantEffectId": 7665, "altIds": [19595, 279047] },
+            "hands": { "itemId": 278413, "enchantEffectId": 931, "altIds": [273941, 14146] },
+            "waist": { "itemId": 18405, "altIds": [278659, 278428] },
+            "legs": { "itemId": 278389, "enchantEffectId": 2544, "altIds": [278934, 273940] },
+            "feet": { "itemId": 280889, "enchantEffectId": 8492, "altIds": [278254, 11822] },
+            "finger1": { "itemId": 272406, "altIds": [22339, 19325] },
+            "finger2": { "itemId": 275982, "altIds": [22339, 275977] },
+            "trinket1": { "itemId": 17064, "altIds": [272438, 22268] },
+            "trinket2": { "itemId": 16022, "altIds": [272438, 18467], "note": "Engineering trinket (see Alts for non-Engi BiS)" },
+            "main_hand": { "itemId": 22383, "enchantEffectId": 8217, "altIds": [278221, 272683] },
+            "off_hand": { "itemId": 17067, "enchantEffectId": 7661, "altIds": [19315, 19309] },
+            "ranged": { "itemId": 278226, "altIds": [13938, 13396] }
+          }
+        },
+        {
+          "name": "Destruction (Phase 1)",
+          "phase": "Phase 1",
+          "origin": "sixtysim",
+          "talentName": "Destruction (Succubus)",
+          "talentSplit": "18/0/33",
+          "guideUrl": "https://sixtysim.com/guides/warlock/destruction/gear/",
+          "epPresetName": "SixtySim P1 - Destruction",
+          "note": "SixtySim Horde Phase 1 BiS (1,060.0 DPS · avg ilvl 67.1). Non-Engi trinket alts listed in Alts.",
+          "slots": {
+            "head": { "itemId": 280887, "enchantEffectId": 2544, "altIds": [278615, 22267] },
+            "neck": { "itemId": 278546, "enchantEffectId": 8218, "altIds": [18404, 22403] },
+            "shoulder": { "itemId": 280882, "altIds": [19050, 18681] },
+            "back": { "itemId": 278539, "altIds": [278270, 17078] },
+            "chest": { "itemId": 280883, "enchantEffectId": 8492, "altIds": [278236, 14153] },
+            "wrist": { "itemId": 279047, "enchantEffectId": 7665, "altIds": [278210, 19595] },
+            "hands": { "itemId": 273941, "enchantEffectId": 931, "altIds": [14146, 226911] },
+            "waist": { "itemId": 18405, "altIds": [278659, 278272] },
+            "legs": { "itemId": 278389, "enchantEffectId": 2544, "altIds": [278934, 278520] },
+            "feet": { "itemId": 280889, "enchantEffectId": 8492, "altIds": [11822, 278254] },
+            "finger1": { "itemId": 275982, "altIds": [275977, 272406] },
+            "finger2": { "itemId": 22339, "altIds": [272406, 12545] },
+            "trinket1": { "itemId": 16022, "altIds": [22268, 272438], "note": "Engineering trinket (see Alts for non-Engi BiS)" },
+            "trinket2": { "itemId": 17064, "altIds": [22268, 272438] },
+            "main_hand": { "itemId": 228166, "enchantEffectId": 7662, "altIds": [278229, 22383] },
+            "ranged": { "itemId": 278226, "altIds": [13938, 18761] }
+          }
+        },
+        {
+          "name": "Affliction (Phase 1)",
+          "phase": "Phase 1",
+          "origin": "sixtysim",
+          "talentName": "Affliction",
+          "talentSplit": "33/0/18",
+          "guideUrl": "https://sixtysim.com/guides/warlock/affliction/gear/",
+          "epPresetName": "SixtySim P1 - Affliction",
+          "note": "SixtySim Horde Phase 1 BiS (1,018.2 DPS · avg ilvl 67.1).",
+          "slots": {
+            "head": { "itemId": 278280, "enchantEffectId": 2544, "altIds": [279484, 278615] },
+            "neck": { "itemId": 278546, "enchantEffectId": 8218, "altIds": [18691, 22403] },
+            "shoulder": { "itemId": 280882, "altIds": [19050, 14112] },
+            "back": { "itemId": 278539, "altIds": [17078, 278270] },
+            "chest": { "itemId": 14153, "enchantEffectId": 8492, "altIds": [278236, 14136] },
+            "wrist": { "itemId": 19595, "enchantEffectId": 7665, "altIds": [278210, 18497] },
+            "hands": { "itemId": 278413, "enchantEffectId": 8492, "altIds": [14146, 18407] },
+            "waist": { "itemId": 18405, "altIds": [20163, 272393] },
+            "legs": { "itemId": 278389, "enchantEffectId": 2544, "altIds": [278934, 278520] },
+            "feet": { "itemId": 280889, "enchantEffectId": 8492, "altIds": [11822, 278254] },
+            "finger1": { "itemId": 275982, "altIds": [275977, 278921] },
+            "finger2": { "itemId": 22433, "altIds": [278921, 18403] },
+            "trinket1": { "itemId": 17064, "altIds": [18467, 22268] },
+            "trinket2": { "itemId": 272438, "altIds": [18467, 12930] },
+            "main_hand": { "itemId": 278229, "enchantEffectId": 7662, "altIds": [228166, 20220] },
+            "ranged": { "itemId": 278226, "altIds": [13396, 13938] }
+          }
+        }
+      ]
+    },
+    "druid/balance": {
+      "presets": [
+        {
+          "name": "Balance (Phase 1)",
+          "phase": "Phase 1",
+          "origin": "sixtysim",
+          "talentName": "Balance",
+          "talentSplit": "31/0/20",
+          "guideUrl": "https://sixtysim.com/guides/druid/balance/gear/",
+          "epPresetName": "SixtySim P1 - Balance",
+          "note": "SixtySim Horde Phase 1 BiS (995.2 DPS · avg ilvl 66.1).",
+          "slots": {
+            "head": { "itemId": 278615, "enchantEffectId": 2544, "altIds": [280998, 278280] },
+            "neck": { "itemId": 278546, "enchantEffectId": 8218, "altIds": [18404, 22403] },
+            "shoulder": { "itemId": 278607, "altIds": [280999, 279482] },
+            "back": { "itemId": 278270, "altIds": [278539, 17078] },
+            "chest": { "itemId": 278236, "enchantEffectId": 8492, "altIds": [278307, 281000] },
+            "wrist": { "itemId": 278210, "enchantEffectId": 7665, "altIds": [19595, 278542] },
+            "hands": { "itemId": 278552, "enchantEffectId": 7647, "altIds": [273885, 279485] },
+            "waist": { "itemId": 278204, "altIds": [18405, 278659] },
+            "legs": { "itemId": 278414, "enchantEffectId": 2544, "altIds": [252486, 278389] },
+            "feet": { "itemId": 281002, "enchantEffectId": 8492, "altIds": [226774, 278254] },
+            "finger1": { "itemId": 275982, "altIds": [275977, 19325] },
+            "finger2": { "itemId": 22339, "altIds": [272406, 12545] },
+            "trinket1": { "itemId": 17064, "altIds": [16022, 272438] },
+            "trinket2": { "itemId": 22268, "altIds": [272438, 16022] },
+            "main_hand": { "itemId": 278229, "enchantEffectId": 7662, "altIds": [228166, 278209] },
+            "ranged": { "itemId": 272430, "altIds": [23197, 22397] }
+          }
+        }
+      ]
+    },
+    "druid/feralcat": {
+      "presets": [
+        {
+          "name": "Feral Cat (Phase 1)",
+          "phase": "Phase 1",
+          "origin": "sixtysim",
+          "talentName": "Feral (Cat)",
+          "talentSplit": "9/32/10",
+          "guideUrl": "https://sixtysim.com/guides/druid/feral/gear/",
+          "epPresetName": "SixtySim P1 - Feral Cat",
+          "note": "SixtySim Horde Phase 1 BiS (1,092.7 DPS · avg ilvl 63.4). Non-Engi trinket alts listed in Alts.",
+          "slots": {
+            "head": { "itemId": 226792, "enchantEffectId": 1508, "altIds": [279253, 278237] },
+            "neck": { "itemId": 278933, "enchantEffectId": 904, "altIds": [278271, 278475] },
+            "shoulder": { "itemId": 272105, "altIds": [278660, 20194] },
+            "back": { "itemId": 278412, "enchantEffectId": 7667, "altIds": [278962, 278259] },
+            "chest": { "itemId": 252484, "enchantEffectId": 1891, "altIds": [278509, 252483] },
+            "wrist": { "itemId": 19587, "enchantEffectId": 7656, "altIds": [278435, 18375] },
+            "hands": { "itemId": 272099, "enchantEffectId": 2563, "altIds": [278390, 19049] },
+            "waist": { "itemId": 272396, "altIds": [19044, 278616] },
+            "legs": { "itemId": 278294, "enchantEffectId": 1508, "altIds": [15065, 278958] },
+            "feet": { "itemId": 278211, "enchantEffectId": 1887, "altIds": [280996, 278480] },
+            "finger1": { "itemId": 278311, "altIds": [19510, 272408] },
+            "finger2": { "itemId": 19325, "altIds": [272408, 275981] },
+            "trinket1": { "itemId": 10725, "altIds": [13965, 280032], "note": "Engineering trinket (see Alts for non-Engi BiS)" },
+            "trinket2": { "itemId": 16022, "altIds": [13965, 280065], "note": "Engineering trinket (see Alts for non-Engi BiS)" },
+            "main_hand": { "itemId": 278477, "enchantEffectId": 1900, "altIds": [280206, 278427] },
+            "ranged": { "itemId": 272427, "altIds": [22397, 22398] }
+          }
+        }
+      ]
+    },
+    "druid/feralbear": {
+      "presets": [
+        {
+          "name": "Bear Balanced (Phase 1)",
+          "phase": "Phase 1",
+          "origin": "sixtysim",
+          "talentName": "Feral Bear (Balanced)",
+          "talentSplit": "9/32/10",
+          "guideUrl": "https://sixtysim.com/guides/druid/feral-tank/gear/",
+          "epPresetName": "SixtySim P1 - Bear (Balanced)",
+          "note": "SixtySim Horde Phase 1 Balanced Bear BiS (avg ilvl 66.1).",
+          "slots": {
+            "head": { "itemId": 278273, "enchantEffectId": 1503, "altIds": [226801, 272515] },
+            "neck": { "itemId": 278475, "enchantEffectId": 925, "altIds": [18404, 278933] },
+            "shoulder": { "itemId": 280987, "altIds": [20194, 20175] },
+            "back": { "itemId": 278550, "enchantEffectId": 1889, "altIds": [272415, 278412] },
+            "chest": { "itemId": 226804, "enchantEffectId": 8719, "altIds": [278429, 278509] },
+            "wrist": { "itemId": 278300, "enchantEffectId": 8214, "altIds": [272518, 19587] },
+            "hands": { "itemId": 278464, "enchantEffectId": 8719, "altIds": [272520, 278390] },
+            "waist": { "itemId": 278616, "altIds": [287040, 272521] },
+            "legs": { "itemId": 278958, "enchantEffectId": 8719, "altIds": [278294, 22740] },
+            "feet": { "itemId": 280990, "enchantEffectId": 8719, "altIds": [278480, 272519] },
+            "finger1": { "itemId": 275984, "altIds": [275980, 275975] },
+            "finger2": { "itemId": 279518, "altIds": [12544, 15855] },
+            "trinket1": { "itemId": 278208, "altIds": [278939, 272440] },
+            "trinket2": { "itemId": 10418, "altIds": [278939, 272440] },
+            "main_hand": { "itemId": 278427, "enchantEffectId": 1900, "altIds": [280206, 278477] },
+            "ranged": { "itemId": 279251, "altIds": [22397, 22398] }
+          }
+        }
+      ]
+    },
+    "priest/dps": {
+      "presets": [
+        {
+          "name": "Shadow (Phase 1)",
+          "phase": "Phase 1",
+          "origin": "sixtysim",
+          "talentName": "Shadow",
+          "talentSplit": "15/0/36",
+          "guideUrl": "https://sixtysim.com/guides/priest/shadow/gear/",
+          "epPresetName": "SixtySim P1 - Shadow",
+          "note": "SixtySim Horde Phase 1 BiS (1,025.2 DPS · avg ilvl 66.4).",
+          "slots": {
+            "head": { "itemId": 278615, "enchantEffectId": 2544, "altIds": [279484, 278280] },
+            "neck": { "itemId": 278546, "enchantEffectId": 8218, "altIds": [18691, 18404] },
+            "shoulder": { "itemId": 280923, "altIds": [19050, 226955] },
+            "back": { "itemId": 278270, "altIds": [278539, 279269] },
+            "chest": { "itemId": 278236, "enchantEffectId": 8492, "altIds": [278541, 280919] },
+            "wrist": { "itemId": 278210, "enchantEffectId": 7665, "altIds": [19595, 254067] },
+            "hands": { "itemId": 278413, "enchantEffectId": 931, "altIds": [14146, 18407] },
+            "waist": { "itemId": 18405, "altIds": [278428, 20163] },
+            "legs": { "itemId": 278934, "enchantEffectId": 2544, "altIds": [278389, 278520] },
+            "feet": { "itemId": 280921, "enchantEffectId": 8492, "altIds": [226959, 278254] },
+            "finger1": { "itemId": 275982, "altIds": [275977, 12545] },
+            "finger2": { "itemId": 19325, "altIds": [12545, 22339] },
+            "trinket1": { "itemId": 17064, "altIds": [16022, 22268] },
+            "trinket2": { "itemId": 272438, "altIds": [16022, 22268] },
+            "main_hand": { "itemId": 278229, "enchantEffectId": 7662, "altIds": [228166, 20220] },
+            "ranged": { "itemId": 278226, "altIds": [13396, 13938] }
+          }
+        }
+      ]
+    },
+    "shaman/enhancement": {
+      "presets": [
+        {
+          "name": "Enhancement (Phase 1)",
+          "phase": "Phase 1",
+          "origin": "sixtysim",
+          "talentName": "Enhancement",
+          "talentSplit": "17/31/3",
+          "guideUrl": "https://sixtysim.com/guides/shaman/enhancement/gear/",
+          "epPresetName": "SixtySim P1 - Enhancement",
+          "note": "SixtySim Horde Phase 1 BiS (1,176.8 DPS · avg ilvl 66.2). Non-Engi trinket alts listed in Alts.",
+          "slots": {
+            "head": { "itemId": 252605, "enchantEffectId": 2543, "altIds": [278280, 280957] },
+            "neck": { "itemId": 278475, "enchantEffectId": 856, "altIds": [18404, 278271] },
+            "shoulder": { "itemId": 278607, "altIds": [227003, 280956] },
+            "back": { "itemId": 278539, "enchantEffectId": 7667, "altIds": [18204, 278962] },
+            "chest": { "itemId": 280955, "enchantEffectId": 1893, "altIds": [278509, 278931] },
+            "wrist": { "itemId": 279494, "enchantEffectId": 7665, "altIds": [278473, 278542] },
+            "hands": { "itemId": 278496, "enchantEffectId": 931, "altIds": [279485, 273933] },
+            "waist": { "itemId": 278616, "altIds": [279497, 18405] },
+            "legs": { "itemId": 278414, "enchantEffectId": 2543, "altIds": [278520, 278443] },
+            "feet": { "itemId": 280953, "enchantEffectId": 1887, "altIds": [14616, 278301] },
+            "finger1": { "itemId": 278311, "altIds": [19325, 272406] },
+            "finger2": { "itemId": 278921, "altIds": [272406, 18403] },
+            "trinket1": { "itemId": 10725, "altIds": [19289, 22321], "note": "Engineering trinket (see Alts for non-Engi BiS)" },
+            "trinket2": { "itemId": 16022, "altIds": [22321, 272437], "note": "Engineering trinket (see Alts for non-Engi BiS)" },
+            "main_hand": { "itemId": 280206, "enchantEffectId": 7662, "altIds": [278427, 272682] },
+            "ranged": { "itemId": 272432, "altIds": [23199, 22395] }
+          }
+        }
+      ]
+    },
+    "warrior/protection": {
+      "presets": [
+        {
+          "name": "Balanced (Phase 1)",
+          "phase": "Phase 1",
+          "origin": "sixtysim",
+          "talentName": "Protection (Balanced)",
+          "talentSplit": "5/15/31",
+          "guideUrl": "https://sixtysim.com/guides/warrior/protection/gear/",
+          "epPresetName": "SixtySim P1 - Prot (Balanced)",
+          "note": "SixtySim Horde Phase 1 Balanced Tank BiS (avg ilvl 68.1).",
+          "slots": {
+            "head": { "itemId": 280910, "enchantEffectId": 1503, "altIds": [278432, 272507] },
+            "neck": { "itemId": 278475, "enchantEffectId": 904, "altIds": [18404, 277202] },
+            "shoulder": { "itemId": 280909, "altIds": [280903, 278394] },
+            "back": { "itemId": 278550, "enchantEffectId": 1889, "altIds": [278962, 278514] },
+            "chest": { "itemId": 280908, "enchantEffectId": 8719, "altIds": [280902, 278207] },
+            "wrist": { "itemId": 278445, "enchantEffectId": 1886, "altIds": [278549, 272511] },
+            "hands": { "itemId": 272513, "enchantEffectId": 8719, "altIds": [278277, 279493] },
+            "waist": { "itemId": 272512, "altIds": [278303, 278424] },
+            "legs": { "itemId": 272508, "enchantEffectId": 8719, "altIds": [22651, 273944] },
+            "feet": { "itemId": 280906, "enchantEffectId": 8719, "altIds": [278961, 272510] },
+            "finger1": { "itemId": 275984, "altIds": [275980, 278426] },
+            "finger2": { "itemId": 278269, "altIds": [278426, 279518] },
+            "trinket1": { "itemId": 272437, "altIds": [278939, 18466] },
+            "trinket2": { "itemId": 278208, "altIds": [278939, 278304] },
+            "main_hand": { "itemId": 278220, "enchantEffectId": 1900, "altIds": [278227, 278555] },
+            "off_hand": { "itemId": 278216, "enchantEffectId": 1886, "altIds": [278658, 272591] },
+            "ranged": { "itemId": 278666, "altIds": [228165, 278260] }
+          }
+        },
+        {
+          "name": "Mitigation (Phase 1)",
+          "phase": "Phase 1",
+          "origin": "sixtysim",
+          "talentName": "Protection (Mitigation)",
+          "talentSplit": "5/15/31",
+          "guideUrl": "https://sixtysim.com/guides/warrior/protection/gear/",
+          "epPresetName": "SixtySim P1 - Prot (Mitigation)",
+          "note": "SixtySim Horde Phase 1 Full Mitigation Tank BiS (avg ilvl 67.0).",
+          "slots": {
+            "head": { "itemId": 280910, "enchantEffectId": 1503, "altIds": [226869, 272507] },
+            "neck": { "itemId": 278475, "enchantEffectId": 925, "altIds": [277202, 287024] },
+            "shoulder": { "itemId": 280909, "altIds": [20212, 278394] },
+            "back": { "itemId": 278550, "enchantEffectId": 1889, "altIds": [278962, 18511] },
+            "chest": { "itemId": 278207, "enchantEffectId": 8719, "altIds": [280908, 226872] },
+            "wrist": { "itemId": 278445, "enchantEffectId": 1886, "altIds": [13951, 226865] },
+            "hands": { "itemId": 272513, "enchantEffectId": 8719, "altIds": [278418, 273949] },
+            "waist": { "itemId": 278513, "altIds": [272512, 226866] },
+            "legs": { "itemId": 272508, "enchantEffectId": 8719, "altIds": [278267, 226868] },
+            "feet": { "itemId": 280906, "enchantEffectId": 8719, "altIds": [272510, 278439] },
+            "finger1": { "itemId": 279518, "altIds": [2246, 278269] },
+            "finger2": { "itemId": 275984, "altIds": [275980, 278269] },
+            "trinket1": { "itemId": 278208, "altIds": [17909, 20072] },
+            "trinket2": { "itemId": 18406, "altIds": [17909, 272440] },
+            "main_hand": { "itemId": 278220, "enchantEffectId": 2564, "altIds": [280207, 18347] },
+            "off_hand": { "itemId": 278216, "enchantEffectId": 1886, "altIds": [278992, 272591] },
+            "ranged": { "itemId": 18738, "altIds": [19558, 16996] }
+          }
+        }
+      ]
+    },
+    "paladin/protection": {
+      "presets": [
+        {
+          "name": "Balanced (Phase 1)",
+          "phase": "Phase 1",
+          "origin": "sixtysim",
+          "talentName": "Protection (Balanced)",
+          "talentSplit": "10/31/10",
+          "guideUrl": "https://sixtysim.com/guides/paladin/protection/gear/",
+          "epPresetName": "SixtySim P1 - Prot (Balanced)",
+          "note": "SixtySim Horde Phase 1 Balanced Tank BiS (avg ilvl 67.4).",
+          "slots": {
+            "head": { "itemId": 274239, "enchantEffectId": 1503, "altIds": [278432, 274253] },
+            "neck": { "itemId": 278475, "enchantEffectId": 925, "altIds": [278546, 18404] },
+            "shoulder": { "itemId": 280942, "altIds": [278394, 274241] },
+            "back": { "itemId": 278550, "enchantEffectId": 1889, "altIds": [278539, 278962] },
+            "chest": { "itemId": 280928, "enchantEffectId": 8719, "altIds": [278207, 226992] },
+            "wrist": { "itemId": 278445, "enchantEffectId": 7665, "altIds": [274248, 274234] },
+            "hands": { "itemId": 278277, "enchantEffectId": 8719, "altIds": [279493, 278418] },
+            "waist": { "itemId": 278240, "altIds": [278303, 278424] },
+            "legs": { "itemId": 274240, "enchantEffectId": 8719, "altIds": [278267, 274254] },
+            "feet": { "itemId": 280939, "enchantEffectId": 8719, "altIds": [278961, 274237] },
+            "finger1": { "itemId": 275984, "altIds": [275980, 275975] },
+            "finger2": { "itemId": 278426, "altIds": [279518, 278927] },
+            "trinket1": { "itemId": 278208, "altIds": [14557, 20072] },
+            "trinket2": { "itemId": 272437, "altIds": [272440, 18406] },
+            "main_hand": { "itemId": 22383, "enchantEffectId": 8217, "altIds": [2243, 22332] },
+            "off_hand": { "itemId": 278216, "enchantEffectId": 1886, "altIds": [278658, 278992] },
+            "ranged": { "itemId": 272434, "altIds": [22400, 22401] }
+          }
+        },
+        {
+          "name": "Threat (Phase 1)",
+          "phase": "Phase 1",
+          "origin": "sixtysim",
+          "talentName": "Protection (Threat)",
+          "talentSplit": "0/21/30",
+          "guideUrl": "https://sixtysim.com/guides/paladin/protection/gear/",
+          "epPresetName": "SixtySim P1 - Prot (Threat)",
+          "note": "SixtySim Horde Phase 1 Threat BiS (2,344.2 TPS · avg ilvl 65.6). Non-Engi trinket alts listed in Alts.",
+          "slots": {
+            "head": { "itemId": 250599, "enchantEffectId": 2544, "altIds": [12640, 278432] },
+            "neck": { "itemId": 278475, "enchantEffectId": 8218, "altIds": [22403, 18404] },
+            "shoulder": { "itemId": 278526, "altIds": [280929, 226969] },
+            "back": { "itemId": 278539, "enchantEffectId": 7667, "altIds": [278962, 18204] },
+            "chest": { "itemId": 280928, "enchantEffectId": 1891, "altIds": [226992, 226973] },
+            "wrist": { "itemId": 278657, "enchantEffectId": 7665, "altIds": [278545, 12936] },
+            "hands": { "itemId": 278277, "enchantEffectId": 7646, "altIds": [279493, 273909] },
+            "waist": { "itemId": 278424, "altIds": [226971, 278240] },
+            "legs": { "itemId": 250598, "enchantEffectId": 2544, "altIds": [278267, 273908] },
+            "feet": { "itemId": 280926, "enchantEffectId": 8492, "altIds": [279496, 280932] },
+            "finger1": { "itemId": 278921, "altIds": [275982, 272406] },
+            "finger2": { "itemId": 278927, "altIds": [272406, 278547] },
+            "trinket1": { "itemId": 10725, "altIds": [272438, 13965], "note": "Engineering trinket (see Alts for non-Engi BiS)" },
+            "trinket2": { "itemId": 17064, "altIds": [272438, 22321] },
+            "main_hand": { "itemId": 2243, "enchantEffectId": 8217, "altIds": [871, 22383] },
+            "off_hand": { "itemId": 278216, "enchantEffectId": 1704, "altIds": [278658, 13205] },
+            "ranged": { "itemId": 272434, "altIds": [272435, 22400] }
+          }
+        }
+      ]
+    },
+    "priest/healer": {
+      "presets": [
+        {
+          "name": "Holy (Phase 1)",
+          "phase": "Phase 1",
+          "origin": "sixtysim",
+          "talentName": "Holy (Single-Target)",
+          "talentSplit": "18/33/0",
+          "guideUrl": "https://sixtysim.com/guides/priest/holy/gear/",
+          "epPresetName": "SixtySim P1 - Holy (Single-Target)",
+          "note": "SixtySim Horde Phase 1 BiS (1,000.5 HPS · avg ilvl 64.0).",
+          "slots": {
+            "head": { "itemId": 226947, "enchantEffectId": 1510, "altIds": [226957, 278247] },
+            "neck": { "itemId": 1443, "enchantEffectId": 8219, "altIds": [14558, 18723] },
+            "shoulder": { "itemId": 280917, "altIds": [226951, 16695] },
+            "back": { "itemId": 278317, "altIds": [18510, 18389] },
+            "chest": { "itemId": 226945, "enchantEffectId": 1893, "altIds": [226960, 278420] },
+            "wrist": { "itemId": 226949, "enchantEffectId": 2566, "altIds": [226953, 278434] },
+            "hands": { "itemId": 278508, "enchantEffectId": 931, "altIds": [272097, 12554] },
+            "waist": { "itemId": 278272, "altIds": [279491, 226948] },
+            "legs": { "itemId": 273924, "enchantEffectId": 1510, "altIds": [18386, 226946] },
+            "feet": { "itemId": 226952, "enchantEffectId": 851, "altIds": [226959, 278306] },
+            "finger1": { "itemId": 278519, "altIds": [280213, 22334] },
+            "finger2": { "itemId": 275983, "altIds": [280213, 22334] },
+            "trinket1": { "itemId": 18371, "altIds": [19288, 272439] },
+            "trinket2": { "itemId": 11819, "altIds": [272439, 19288] },
+            "main_hand": { "itemId": 278551, "enchantEffectId": 8216, "altIds": [278664, 13360] },
+            "off_hand": { "itemId": 272686, "enchantEffectId": 7661, "altIds": [278405, 17067] },
+            "ranged": { "itemId": 279246, "altIds": [278226, 278305] }
+          }
+        },
+        {
+          "name": "Discipline (Phase 1)",
+          "phase": "Phase 1",
+          "origin": "sixtysim",
+          "talentName": "Disc (Single-Target)",
+          "talentSplit": "31/20/0",
+          "guideUrl": "https://sixtysim.com/guides/priest/discipline/gear/",
+          "epPresetName": "SixtySim P1 - Discipline (Single-Target)",
+          "note": "SixtySim Horde Phase 1 BiS (911.5 HPS · avg ilvl 64.4).",
+          "slots": {
+            "head": { "itemId": 226947, "enchantEffectId": 1510, "altIds": [226957, 278247] },
+            "neck": { "itemId": 1443, "enchantEffectId": 8219, "altIds": [14558, 13141] },
+            "shoulder": { "itemId": 280917, "altIds": [18720, 22234] },
+            "back": { "itemId": 278317, "altIds": [18510, 18389] },
+            "chest": { "itemId": 226945, "enchantEffectId": 1893, "altIds": [226960, 278420] },
+            "wrist": { "itemId": 226949, "enchantEffectId": 2566, "altIds": [226953, 278434] },
+            "hands": { "itemId": 278508, "enchantEffectId": 931, "altIds": [272097, 12554] },
+            "waist": { "itemId": 278272, "altIds": [279491, 18327] },
+            "legs": { "itemId": 273924, "enchantEffectId": 1510, "altIds": [18386, 278520] },
+            "feet": { "itemId": 226952, "enchantEffectId": 8492, "altIds": [226959, 278306] },
+            "finger1": { "itemId": 278519, "altIds": [22334, 16058] },
+            "finger2": { "itemId": 280213, "altIds": [16058, 22334] },
+            "trinket1": { "itemId": 18371, "altIds": [272439, 18469] },
+            "trinket2": { "itemId": 11819, "altIds": [272439, 19288] },
+            "main_hand": { "itemId": 278551, "enchantEffectId": 8217, "altIds": [278664, 13360] },
+            "off_hand": { "itemId": 272686, "enchantEffectId": 7661, "altIds": [278405, 17067] },
+            "ranged": { "itemId": 279246, "altIds": [22254, 278226] }
+          }
+        }
+      ]
+    },
+    "shaman/restoration": {
+      "presets": [
+        {
+          "name": "Restoration (Phase 1)",
+          "phase": "Phase 1",
+          "origin": "sixtysim",
+          "talentName": "Resto (Single-Target)",
+          "talentSplit": "0/22/29",
+          "guideUrl": "https://sixtysim.com/guides/shaman/restoration/gear/",
+          "epPresetName": "SixtySim P1 - Resto (Single-Target)",
+          "note": "SixtySim Horde Phase 1 BiS (1,154.7 HPS · avg ilvl 66.4).",
+          "slots": {
+            "head": { "itemId": 278914, "enchantEffectId": 1510, "altIds": [252561, 278247] },
+            "neck": { "itemId": 1443, "enchantEffectId": 8219, "altIds": [14558, 13141] },
+            "shoulder": { "itemId": 278442, "altIds": [279482, 272958] },
+            "back": { "itemId": 18510, "altIds": [278317, 18389] },
+            "chest": { "itemId": 278422, "enchantEffectId": 1893, "altIds": [278420, 280950] },
+            "wrist": { "itemId": 278257, "enchantEffectId": 2566, "altIds": [279494, 278434] },
+            "hands": { "itemId": 278947, "enchantEffectId": 8492, "altIds": [278508, 272097] },
+            "waist": { "itemId": 278272, "altIds": [278295, 279514] },
+            "legs": { "itemId": 278520, "enchantEffectId": 1510, "altIds": [18386, 12945] },
+            "feet": { "itemId": 279492, "enchantEffectId": 8492, "altIds": [280945, 278238] },
+            "finger1": { "itemId": 278519, "altIds": [22334, 16058] },
+            "finger2": { "itemId": 280213, "altIds": [16058, 22334] },
+            "trinket1": { "itemId": 17064, "altIds": [11832, 11302] },
+            "trinket2": { "itemId": 272439, "altIds": [272438, 11302] },
+            "main_hand": { "itemId": 278551, "enchantEffectId": 8217, "altIds": [272681, 278664] },
+            "off_hand": { "itemId": 272686, "enchantEffectId": 7661, "altIds": [278405, 17067] },
+            "ranged": { "itemId": 272431, "altIds": [22345, 22395] }
+          }
+        }
+      ]
+    }
+  }
+}

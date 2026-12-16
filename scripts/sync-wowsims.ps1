@@ -48,7 +48,7 @@ $StatLabels = @{
 }
 
 $RaidZoneNames = @(
-    'Barrow Deeps', 'Hyjal Summit', "Onyxia's Lair", 'Molten Core',
+    'The Barrow Deeps', 'Barrow Deeps', 'Hyjal Summit', 'Mount Hyjal', "Onyxia's Lair", 'Molten Core',
     'Blackwing Lair', "Zul'Gurub", "Ruins of Ahn'Qiraj", "Temple of Ahn'Qiraj",
     'Naxxramas', 'Karazhan Crypts', 'Karazhan'
 )
@@ -166,6 +166,113 @@ $FallbackEpWeights = @{
     'paladin/holy' = @(
         @{ name = 'Raid Healing'; stats = @{ '4'=1.0; '18'=0.85; '3'=0.75; '31'=1.40; '19'=0.55; '13'=0.15 }; pseudo = @{} }
     )
+}
+
+$SixtySimBuildMap = @{
+    'druid/balance'       = @(@{ build = 'balance'; label = 'SixtySim P1 - Balance' })
+    'druid/feralbear'     = @(@{ build = 'feral_bear_balanced'; label = 'SixtySim P1 - Bear (Balanced)' }, @{ build = 'feral_bear_mitigation'; label = 'SixtySim P1 - Bear (Mitigation)' }, @{ build = 'feral_bear'; label = 'SixtySim P1 - Bear (Threat)' })
+    'druid/feralcat'      = @(@{ build = 'feral'; label = 'SixtySim P1 - Feral Cat' })
+    'druid/restoration'   = @(@{ build = 'resto_druid'; label = 'SixtySim P1 - Resto (Single-Target)' }, @{ build = 'resto_druid_party'; label = 'SixtySim P1 - Resto (Party)' })
+    'hunter/dps'          = @(@{ build = 'survival_weave'; label = 'SixtySim P1 - SV Weave' }, @{ build = 'survival_melee'; label = 'SixtySim P1 - SV Melee' }, @{ build = 'marksmanship'; label = 'SixtySim P1 - MM' }, @{ build = 'beast_mastery'; label = 'SixtySim P1 - BM' })
+    'mage/dps'            = @(@{ build = 'arcane'; label = 'SixtySim P1 - Arcane' }, @{ build = 'fire'; label = 'SixtySim P1 - Fire' }, @{ build = 'frost'; label = 'SixtySim P1 - Frost' }, @{ build = 'frostfire'; label = 'SixtySim P1 - Frostfire' })
+    'paladin/holy'        = @(@{ build = 'holy'; label = 'SixtySim P1 - Holy (Single-Target)' }, @{ build = 'holy_party'; label = 'SixtySim P1 - Holy (Party)' })
+    'paladin/protection'  = @(@{ build = 'prot_paladin_balanced'; label = 'SixtySim P1 - Prot (Balanced)' }, @{ build = 'prot_paladin'; label = 'SixtySim P1 - Prot (Threat)' }, @{ build = 'prot_paladin_mitigation'; label = 'SixtySim P1 - Prot (Mitigation)' })
+    'paladin/retribution' = @(@{ build = 'retribution'; label = 'SixtySim P1 - Retribution' })
+    'priest/dps'          = @(@{ build = 'shadow'; label = 'SixtySim P1 - Shadow' })
+    'priest/healer'       = @(@{ build = 'priest_healer'; label = 'SixtySim P1 - Holy (Single-Target)' }, @{ build = 'disc_priest'; label = 'SixtySim P1 - Discipline (Single-Target)' })
+    'rogue/dps'           = @(@{ build = 'subtlety'; label = 'SixtySim P1 - Subtlety' }, @{ build = 'combat_swords'; label = 'SixtySim P1 - Combat' }, @{ build = 'mutilate'; label = 'SixtySim P1 - Assassination' })
+    'shaman/elemental'    = @(@{ build = 'elemental'; label = 'SixtySim P1 - Elemental' })
+    'shaman/enhancement'  = @(@{ build = 'enhancement'; label = 'SixtySim P1 - Enhancement' })
+    'shaman/restoration'  = @(@{ build = 'resto_shaman'; label = 'SixtySim P1 - Resto (Single-Target)' }, @{ build = 'resto_shaman_party'; label = 'SixtySim P1 - Resto (Party)' })
+    'warlock/dps'         = @(@{ build = 'affliction'; label = 'SixtySim P1 - Affliction' }, @{ build = 'destruction_succubus'; label = 'SixtySim P1 - Destruction' }, @{ build = 'demonology'; label = 'SixtySim P1 - Demonology' })
+    'warrior/dps'         = @(@{ build = 'fury'; label = 'SixtySim P1 - Fury' }, @{ build = 'fury_2h'; label = 'SixtySim P1 - Fury 2H' }, @{ build = 'arms'; label = 'SixtySim P1 - Arms' })
+    'warrior/protection'  = @(@{ build = 'prot_warrior_balanced'; label = 'SixtySim P1 - Prot (Balanced)' }, @{ build = 'prot_warrior_mitigation'; label = 'SixtySim P1 - Prot (Mitigation)' }, @{ build = 'prot_warrior'; label = 'SixtySim P1 - Prot (Threat)' })
+}
+$ApNormalizedSpecs = @('warrior/dps', 'paladin/retribution', 'rogue/dps', 'shaman/enhancement')
+
+$Script:SixtySimWeightRows = $null
+function Load-SixtySimWeights {
+    if ($null -ne $Script:SixtySimWeightRows) { return $Script:SixtySimWeightRows }
+    $byBuild = @{}
+    try {
+        $rawSw = Fetch-Text 'https://sixtysim.com/data/sims/stat-weights.json'
+        $docSw = Parse-FastJson $rawSw
+        if ($docSw -and $docSw.ContainsKey('rows')) {
+            foreach ($r in $docSw['rows']) {
+                if ([string]$r['gear_set'] -eq 'Phase 1' -and [string]$r['fight'] -eq 'bench3' -and [string]$r['faction'] -eq 'horde' -and $null -ne $r['weight']) {
+                    $b = [string]$r['build']
+                    if (-not $byBuild.ContainsKey($b)) { $byBuild[$b] = New-Object System.Collections.ArrayList }
+                    [void]$byBuild[$b].Add($r)
+                }
+            }
+        }
+        Write-Host ("      Loaded SixtySim Horde P1 stat weights for {0} builds." -f $byBuild.Count)
+    } catch {
+        Write-Warning "Could not fetch SixtySim stat-weights.json: $_"
+    }
+    $Script:SixtySimWeightRows = $byBuild
+    return $byBuild
+}
+
+function Build-SixtySimEpProfiles([string]$Sid) {
+    $out = New-Object System.Collections.ArrayList
+    if (-not $SixtySimBuildMap.ContainsKey($Sid)) { return @() }
+    $byBuild = Load-SixtySimWeights
+    if ($byBuild.Count -eq 0) { return @() }
+    $epMeta = if ($SpecEpMeta.ContainsKey($Sid)) { $SpecEpMeta[$Sid] } else { @{ unit = 'DPS'; dpsPerEp = 0.50 } }
+    foreach ($cfg in $SixtySimBuildMap[$Sid]) {
+        $bKey = $cfg.build
+        if (-not $byBuild.ContainsKey($bKey)) { continue }
+        $statsMap = [ordered]@{}
+        $pseudoMap = [ordered]@{}
+        $pctHit = $null; $pctCrit = $null; $pctHaste = $null
+        foreach ($r in $byBuild[$bKey]) {
+            $stName = [string]$r['stat']
+            $wVal = [double]$r['weight']
+            if ($wVal -eq 0) { continue }
+            $perStr = if ($r.ContainsKey('per')) { [string]$r['per'] } else { 'point' }
+            if ($StatNameToId.ContainsKey($stName)) {
+                $idKey = $StatNameToId[$stName]
+                $scaled = $wVal
+                if ($perStr -eq '1 %') {
+                    if ($idKey -eq '17' -or $idKey -eq '19') { $scaled = $wVal / 10.0 }
+                    elseif ($idKey -eq '18') { $scaled = $wVal / 14.0 }
+                }
+                $statsMap[$idKey] = [Math]::Round($scaled, 3)
+            } elseif ($PseudoStatNameToKey.ContainsKey($stName)) {
+                $pseudoMap[$PseudoStatNameToKey[$stName]] = [Math]::Round($wVal, 3)
+            } elseif ($stName -match 'HitPercent$') {
+                $cand = [Math]::Round($wVal / 10.0, 3)
+                if ($null -eq $pctHit -or $cand -gt $pctHit) { $pctHit = $cand }
+            } elseif ($stName -match 'CritPercent$') {
+                $cand = [Math]::Round($wVal / 14.0, 3)
+                if ($null -eq $pctCrit -or $cand -gt $pctCrit) { $pctCrit = $cand }
+            } elseif ($stName -match 'HastePercent$') {
+                $cand = [Math]::Round($wVal / 10.0, 3)
+                if ($null -eq $pctHaste -or $cand -gt $pctHaste) { $pctHaste = $cand }
+            }
+        }
+        if (-not $statsMap.Contains('17') -and $null -ne $pctHit) { $statsMap['17'] = $pctHit }
+        if (-not $statsMap.Contains('18') -and $null -ne $pctCrit) { $statsMap['18'] = $pctCrit }
+        if (-not $statsMap.Contains('19') -and $null -ne $pctHaste) { $statsMap['19'] = $pctHaste }
+
+        if (($ApNormalizedSpecs -contains $Sid) -and $statsMap.Contains('14') -and [double]$statsMap['14'] -gt 0 -and [Math]::Abs([double]$statsMap['14'] - 1.0) -gt 0.05) {
+            $apBase = [double]$statsMap['14']
+            foreach ($k in @($statsMap.Keys)) { $statsMap[$k] = [Math]::Round([double]$statsMap[$k] / $apBase, 3) }
+            foreach ($k in @($pseudoMap.Keys)) { $pseudoMap[$k] = [Math]::Round([double]$pseudoMap[$k] / $apBase, 3) }
+        }
+        if ($statsMap.Count -gt 0 -or $pseudoMap.Count -gt 0) {
+            [void]$out.Add([ordered]@{
+                name     = $cfg.label
+                unit     = $epMeta.unit
+                dpsPerEp = $epMeta.dpsPerEp
+                source   = 'sixtysim'
+                stats    = $statsMap
+                pseudo   = $pseudoMap
+            })
+        }
+    }
+    return @($out)
 }
 
 function Parse-FastJson([string]$Text) {
@@ -659,7 +766,8 @@ function Format-ResolvedConsumable($con, [string]$origin = 'wowsims') {
 }
 
 $ItemSlugAliases = @{
-    'horn_of_veho' = 275736  # Horn of Ve'han renamed in db.json while feralbear bear.gear.siml kept old slug
+    'horn_of_veho'                = 275736  # Horn of Ve'han renamed in db.json while feralbear bear.gear.siml kept old slug
+    'brilliant_watchers_signet'   = 275982  # Renamed to Warden's Signet of Brilliance in db.json
 }
 
 $SpecConsumableFallbacks = @{
@@ -683,6 +791,9 @@ function Resolve-ItemSlug([string]$Slug) {
     if ($s -match '^(.+)_ilvl(\d+)$') {
         $s = $Matches[1]
         $targetIlvl = [int]$Matches[2]
+        if ($ItemSlugAliases.ContainsKey($s) -and $itemsById.ContainsKey($ItemSlugAliases[$s])) {
+            return $itemsById[$ItemSlugAliases[$s]]
+        }
     }
     # Check explicit numeric ID suffix e.g. item_slug_12345
     $targetId = $null
@@ -998,13 +1109,19 @@ function Classify-Phase([string]$Label, $Slots) {
         if ($l -match 'budget|cheap') { return 'Pre-Raid (Budget)' }
         return 'Pre-Raid'
     }
-    if ($l -match '\bp1\b|phase\s*1|\bphase1\b') { return 'Phase 1' }
+    if ($l -match '\bp1\b|phase\s*1|\bphase1\b|\braid\b') { return 'Phase 1' }
+    $raidCount = 0; $epic65Count = 0
     if ($Slots -and $Slots.Count -gt 0) {
         foreach ($slotKey in $Slots.Keys) {
             $s = $Slots[$slotKey]
-            if ($s.item -and $s.item.sourceType -eq 'Raid') { return 'Phase 1' }
+            if ($s.item) {
+                if ($s.item.sourceType -eq 'Raid') { $raidCount++ }
+                if ([int]$s.item.quality -ge 4 -and [int]$s.item.ilvl -ge 65) { $epic65Count++ }
+            }
         }
     }
+    if ($raidCount -gt 0) { return 'Phase 1' }
+    if ($l -match '\bbis\b' -and $epic65Count -ge 4) { return 'Phase 1' }
     return 'Pre-Raid'
 }
 
@@ -1396,9 +1513,13 @@ foreach ($sid in ($specPaths.Keys | Sort-Object)) {
         & $addTalentEntry 'Default' $defaultsParsed.talents
     }
 
-    # Collect gear files (skip *_item_swap and < 4 slot swap sets)
+    # Collect gear files (prefer presets.ts-referenced files, skip *_item_swap and < 4 slot swap sets)
     $presetsList = New-Object System.Collections.ArrayList
     $gearFiles = @($files | Where-Object { $_ -match '/gear_sets/.*\.(gear\.siml|gear\.json)$' -and $_ -notmatch '_item_swap\.' } | Sort-Object)
+    if ($gearVarMap.Count -gt 0) {
+        $referencedGear = @($gearFiles | Where-Object { $gearVarMap.ContainsKey($_) })
+        if ($referencedGear.Count -gt 0) { $gearFiles = $referencedGear }
+    }
     $labelCounts = @{}
     foreach ($gf in $gearFiles) {
         $l = if ($gearLabelMap.ContainsKey($gf)) { $gearLabelMap[$gf] } else { To-TitleLabel (Split-Path -Leaf $gf) }
@@ -1419,7 +1540,14 @@ foreach ($sid in ($specPaths.Keys | Sort-Object)) {
         if ($slots -and $slots.Count -ge 4) {
             $fileName = Split-Path -Leaf $gf
             $mapped = if ($gearLabelMap.ContainsKey($gf)) { $gearLabelMap[$gf] } else { '' }
-            $label = if ($mapped -and $labelCounts[$mapped] -eq 1) { $mapped } else { To-TitleLabel $fileName }
+            $fallbackLabel = if ($fileName -match '^bis_(.+)\.gear\.(json|siml)$') {
+                'Phase 1 ' + (To-TitleLabel $Matches[1])
+            } elseif ($fileName -match '^prebis_(.+)\.gear\.(json|siml)$') {
+                'Pre-BiS ' + (To-TitleLabel $Matches[1])
+            } else {
+                To-TitleLabel $fileName
+            }
+            $label = if ($mapped -and $labelCounts[$mapped] -eq 1) { $mapped } else { $fallbackLabel }
             $gVar = if ($gearVarMap.ContainsKey($gf)) { $gearVarMap[$gf] } else { '' }
             if ($gVar) { $gearSlotsByVar[$gVar] = $slots }
             [void]$resolvedGearSets.Add(@{ path = $gf; label = $label; gVar = $gVar; slots = $slots })
@@ -1519,29 +1647,46 @@ foreach ($sid in ($specPaths.Keys | Sort-Object)) {
         }
     }
 
-    $hasDefaultNamed = @($presetsList | Where-Object { $_.name -match '^Default' }).Count -gt 0
-    if ((-not $hasDefaultNamed -and $presetsList.Count -le 1) -and $defaultsParsed -and $defaultsParsed.gearLines.Count -gt 0) {
+    $hasDefaultNamed = @($presetsList | Where-Object { $_.name -match '^(Default|Phase 1 BiS)' }).Count -gt 0
+    $usesDefaultsEquip = ($presetsTs -match 'DefaultsJson\.player\.equipment')
+    if ((-not $hasDefaultNamed -and ($usesDefaultsEquip -or $presetsList.Count -le 1)) -and $defaultsParsed -and $defaultsParsed.gearLines.Count -gt 0) {
         $slots = Parse-SimlGearLines $defaultsParsed.gearLines
         if ($slots.Count -gt 0) {
-            $phase = Classify-Phase 'Default' $slots
+            $defPresetName = 'Default BiS'
+            if ($presetsTs -match "makePresetGear\(\s*['""]([^'""]+)['""]\s*,\s*DefaultsJson\.player\.equipment") {
+                $defPresetName = $Matches[1]
+            }
+            $phase = Classify-Phase $defPresetName $slots
             $defTal = if ($defaultsParsed.talents) { $defaultsParsed.talents } elseif ($talentsList.Count -gt 0) { $talentsList[0].talents } else { '' }
             $tName = if ($defTal -and $talentNameByString.ContainsKey($defTal)) { $talentNameByString[$defTal] } else { '' }
             $totalPresets++
             $totalGearItems += $slots.Count
-            $presetsList.Add([ordered]@{
-                id           = (To-Slug ($sid + '_default'))
-                name         = 'Default BiS'
+            $defObj = [ordered]@{
+                id           = (To-Slug ($sid + '_' + $defPresetName))
+                name         = $defPresetName
                 phase        = $phase
                 talents      = $defTal
                 talentName   = $tName
                 talentSplit  = (Compute-TalentSplit $defTal)
-                epPresetName = (Match-EpPresetName 'Default' $epParsed.list)
+                epPresetName = (Match-EpPresetName $defPresetName $epParsed.list)
                 note         = 'From defaults.siml'
                 origin       = 'wowsims'
                 slots        = $slots
                 consumables  = $defaultConsumes
-            })
+            }
+            $presetsList.Insert(0, $defObj)
         }
+    }
+
+    $sixtyEp = Build-SixtySimEpProfiles $sid
+    if ($sixtyEp -and $sixtyEp.Count -gt 0) {
+        $mergedEp = New-Object System.Collections.ArrayList
+        $onlyCalibrated = ($epParsed.list.Count -gt 0 -and @($epParsed.list | Where-Object { $_.source -ne 'calibrated' }).Count -eq 0)
+        if (-not $onlyCalibrated) {
+            foreach ($ew in $epParsed.list) { [void]$mergedEp.Add($ew) }
+        }
+        foreach ($sw in $sixtyEp) { [void]$mergedEp.Add($sw) }
+        $epParsed.list = @($mergedEp)
     }
 
     [void]$specsOut.Add([ordered]@{
@@ -1675,6 +1820,118 @@ if (Test-Path $whPath) {
             }
         }
     }
+}
+
+Write-Host '[3.6/5] Merging Phase 1 Raid BiS presets (data/phase1-bis.json)...'
+$p1Path = Join-Path $ProjectRoot 'data\phase1-bis.json'
+$sixtySimCredit = ''
+if (Test-Path $p1Path) {
+    $p1Doc = Parse-FastJson ([System.IO.File]::ReadAllText($p1Path, $Script:Utf8NoBom))
+    if ($p1Doc -and $p1Doc.ContainsKey('credit')) { $sixtySimCredit = [string]$p1Doc['credit'] }
+    if ($p1Doc -and $p1Doc.ContainsKey('specs')) {
+        foreach ($specId in $p1Doc['specs'].Keys) {
+            $p1Spec = $p1Doc['specs'][$specId]
+            $targetSpec = $specsOut | Where-Object { $_.id -eq $specId } | Select-Object -First 1
+            if (-not $targetSpec) { continue }
+            $hasOfficialWowsimsP1 = @($targetSpec.presets | Where-Object { $_.origin -eq 'wowsims' -and $_.phase -eq 'Phase 1' }).Count -gt 0
+            if ($hasOfficialWowsimsP1) { continue }
+
+            if ($p1Spec.ContainsKey('presets')) {
+                $addedP1 = New-Object System.Collections.ArrayList
+                foreach ($wp in $p1Spec['presets']) {
+                    $pName = [string]$wp['name']
+                    $pOrigin = if ($wp.ContainsKey('origin') -and $wp['origin']) { [string]$wp['origin'] } else { 'sixtysim' }
+                    $altBadge = if ($pOrigin -eq 'wowhead') { 'Wowhead Alt' } else { 'SixtySim Alt' }
+                    $pSlots = [ordered]@{}
+                    if ($wp.ContainsKey('slots')) {
+                        foreach ($sk in $wp['slots'].Keys) {
+                            $ws = $wp['slots'][$sk]
+                            $iid = [int]$ws['itemId']
+                            if (-not $itemsById.ContainsKey($iid)) { continue }
+                            $rawP1Item = $itemsById[$iid]
+                            $slotNote = if ($ws.ContainsKey('note')) { [string]$ws['note'] } else { '' }
+                            $needsSwap = $false
+                            if (Is-AllianceOnlyItem $rawP1Item) {
+                                if ($allianceToHordeMirror.ContainsKey($iid)) { $rawP1Item = $allianceToHordeMirror[$iid] }
+                                else { $needsSwap = $true }
+                            }
+                            $resolvedItem = Format-ResolvedItem $rawP1Item $null $pOrigin
+                            $resolvedEnc = $null
+                            if ($ws.ContainsKey('enchantEffectId') -and $ws['enchantEffectId']) {
+                                $eid = [int]$ws['enchantEffectId']
+                                if ($enchantsByEffectId.ContainsKey($eid)) {
+                                    $resolvedEnc = Format-ResolvedEnchant $enchantsByEffectId[$eid] $pOrigin
+                                }
+                            }
+                            $altsArr = @()
+                            if ($ws.ContainsKey('altIds') -and $ws['altIds']) {
+                                foreach ($aid in $ws['altIds']) {
+                                    $aidInt = [int]$aid
+                                    if ($itemsById.ContainsKey($aidInt)) {
+                                        $rawAlt = $itemsById[$aidInt]
+                                        if (Is-AllianceOnlyItem $rawAlt) {
+                                            if ($allianceToHordeMirror.ContainsKey($aidInt)) { $rawAlt = $allianceToHordeMirror[$aidInt] }
+                                            else { continue }
+                                        }
+                                        $afmt = Format-ResolvedItem $rawAlt $null $pOrigin
+                                        $afmt['badge'] = $altBadge
+                                        $altsArr += $afmt
+                                    }
+                                }
+                            }
+                            $slotEntry = [ordered]@{
+                                item     = $resolvedItem
+                                enchant  = $resolvedEnc
+                                alts     = @($altsArr)
+                                note     = $slotNote
+                                lootPrio = ''
+                            }
+                            if ($needsSwap) { $slotEntry['needsHordeSwap'] = $true }
+                            $pSlots[$sk] = $slotEntry
+                        }
+                    }
+                    $pTal = if ($wp.ContainsKey('talents')) { [string]$wp['talents'] } else { '' }
+                    $pSplit = if ($wp.ContainsKey('talentSplit') -and $wp['talentSplit']) { [string]$wp['talentSplit'] } else { (Compute-TalentSplit $pTal) }
+                    $pTalName = if ($wp.ContainsKey('talentName') -and $wp['talentName']) { [string]$wp['talentName'] } else { $pName }
+                    $p1ConsClone = [ordered]@{}
+                    foreach ($ck in $targetSpec.defaultConsumables.Keys) { $p1ConsClone[$ck] = $targetSpec.defaultConsumables[$ck] }
+                    $newPr = [ordered]@{
+                        id               = (To-Slug ($specId + '_' + $pName))
+                        name             = $pName
+                        phase            = $(if ($wp.ContainsKey('phase')) { [string]$wp['phase'] } else { 'Phase 1' })
+                        talents          = $pTal
+                        talentName       = $pTalName
+                        talentSplit      = $pSplit
+                        epPresetName     = $(if ($wp.ContainsKey('epPresetName')) { [string]$wp['epPresetName'] } else { '' })
+                        note             = $(if ($wp.ContainsKey('note')) { [string]$wp['note'] } else { '' })
+                        origin           = $pOrigin
+                        guideUrl         = $(if ($wp.ContainsKey('guideUrl') -and $wp['guideUrl']) { [string]$wp['guideUrl'] } else { '' })
+                        enchantsGuideUrl = $(if ($wp.ContainsKey('enchantsGuideUrl') -and $wp['enchantsGuideUrl']) { [string]$wp['enchantsGuideUrl'] } else { '' })
+                        slots            = $pSlots
+                        consumables      = $p1ConsClone
+                    }
+                    [void]$addedP1.Add($newPr)
+                    $totalPresets++
+                    $totalGearItems += $pSlots.Count
+                }
+                for ($idx = $addedP1.Count - 1; $idx -ge 0; $idx--) {
+                    $targetSpec.presets.Insert(0, $addedP1[$idx])
+                }
+            }
+        }
+    }
+}
+
+# Stable-partition each spec's presets so Phase 1 appears before Pre-Raid and Pre-Raid (Budget)
+foreach ($sp in $specsOut) {
+    if ($sp.presets.Count -le 1) { continue }
+    $p1Bucket = @($sp.presets | Where-Object { [string]$_.phase -eq 'Phase 1' })
+    $preBucket = @($sp.presets | Where-Object { [string]$_.phase -eq 'Pre-Raid' })
+    $otherBucket = @($sp.presets | Where-Object { [string]$_.phase -ne 'Phase 1' -and [string]$_.phase -ne 'Pre-Raid' })
+    $sp.presets.Clear()
+    foreach ($op in $p1Bucket) { [void]$sp.presets.Add($op) }
+    foreach ($op in $preBucket) { [void]$sp.presets.Add($op) }
+    foreach ($op in $otherBucket) { [void]$sp.presets.Add($op) }
 }
 
 Write-Host '[4/5] Merging custom guild overrides (data/overrides.json)...'
@@ -2071,9 +2328,10 @@ Write-Host '[5/5] Computing diffs & writing bis-data.json and changelog.json...'
 $nowIso = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
 
 $bisData = [ordered]@{
-    generatedAt = $nowIso
-    sourceRepo  = 'https://github.com/wowsims/forever'
-    commit      = [ordered]@{
+    generatedAt    = $nowIso
+    sourceRepo     = 'https://github.com/wowsims/forever'
+    sixtysimCredit = $(if ($sixtySimCredit) { $sixtySimCredit } else { 'Phase 1 sim data & stat weights credited to SixtySim (sixtysim.com).' })
+    commit         = [ordered]@{
         sha     = $commitSha
         short   = $commitSha.Substring(0, 7)
         date    = $commitDate
@@ -2176,10 +2434,12 @@ $changelogDoc = [ordered]@{
     recentCommits = $recentCommits
 }
 
-# Ensure every preset (including Wowhead healers & overrides) has a matched epPresetName
+# Ensure every preset has a valid epPresetName matching sp.epWeights
 foreach ($sp in $specsOut) {
+    $validEpNames = New-Object System.Collections.Generic.HashSet[string]
+    foreach ($ew in $sp['epWeights']) { [void]$validEpNames.Add([string]$ew['name']) }
     foreach ($pr in $sp.presets) {
-        if (-not $pr.Contains('epPresetName') -or -not $pr['epPresetName']) {
+        if (-not $pr.Contains('epPresetName') -or -not $pr['epPresetName'] -or -not $validEpNames.Contains([string]$pr['epPresetName'])) {
             $pr['epPresetName'] = Match-EpPresetName ([string]$pr['name']) $sp['epWeights']
         }
     }

@@ -36,7 +36,7 @@ const STAT_LABELS = {
 };
 
 const RAID_ZONE_NAMES = new Set([
-  'Barrow Deeps', 'Hyjal Summit', "Onyxia's Lair", 'Molten Core',
+  'The Barrow Deeps', 'Barrow Deeps', 'Hyjal Summit', 'Mount Hyjal', "Onyxia's Lair", 'Molten Core',
   'Blackwing Lair', "Zul'Gurub", "Ruins of Ahn'Qiraj", "Temple of Ahn'Qiraj",
   'Naxxramas', 'Karazhan Crypts', 'Karazhan',
 ]);
@@ -152,6 +152,110 @@ const FALLBACK_EP_WEIGHTS = {
     { name: 'Raid Healing', stats: { 4: 1.0, 18: 0.85, 3: 0.75, 31: 1.40, 19: 0.55, 13: 0.15 }, pseudo: {} },
   ],
 };
+
+const SIXTYSIM_BUILD_MAP = {
+  'druid/balance':       [{ build: 'balance', label: 'SixtySim P1 - Balance' }],
+  'druid/feralbear':     [{ build: 'feral_bear_balanced', label: 'SixtySim P1 - Bear (Balanced)' }, { build: 'feral_bear_mitigation', label: 'SixtySim P1 - Bear (Mitigation)' }, { build: 'feral_bear', label: 'SixtySim P1 - Bear (Threat)' }],
+  'druid/feralcat':      [{ build: 'feral', label: 'SixtySim P1 - Feral Cat' }],
+  'druid/restoration':   [{ build: 'resto_druid', label: 'SixtySim P1 - Resto (Single-Target)' }, { build: 'resto_druid_party', label: 'SixtySim P1 - Resto (Party)' }],
+  'hunter/dps':          [{ build: 'survival_weave', label: 'SixtySim P1 - SV Weave' }, { build: 'survival_melee', label: 'SixtySim P1 - SV Melee' }, { build: 'marksmanship', label: 'SixtySim P1 - MM' }, { build: 'beast_mastery', label: 'SixtySim P1 - BM' }],
+  'mage/dps':            [{ build: 'arcane', label: 'SixtySim P1 - Arcane' }, { build: 'fire', label: 'SixtySim P1 - Fire' }, { build: 'frost', label: 'SixtySim P1 - Frost' }, { build: 'frostfire', label: 'SixtySim P1 - Frostfire' }],
+  'paladin/holy':        [{ build: 'holy', label: 'SixtySim P1 - Holy (Single-Target)' }, { build: 'holy_party', label: 'SixtySim P1 - Holy (Party)' }],
+  'paladin/protection':  [{ build: 'prot_paladin_balanced', label: 'SixtySim P1 - Prot (Balanced)' }, { build: 'prot_paladin', label: 'SixtySim P1 - Prot (Threat)' }, { build: 'prot_paladin_mitigation', label: 'SixtySim P1 - Prot (Mitigation)' }],
+  'paladin/retribution': [{ build: 'retribution', label: 'SixtySim P1 - Retribution' }],
+  'priest/dps':          [{ build: 'shadow', label: 'SixtySim P1 - Shadow' }],
+  'priest/healer':       [{ build: 'priest_healer', label: 'SixtySim P1 - Holy (Single-Target)' }, { build: 'disc_priest', label: 'SixtySim P1 - Discipline (Single-Target)' }],
+  'rogue/dps':           [{ build: 'subtlety', label: 'SixtySim P1 - Subtlety' }, { build: 'combat_swords', label: 'SixtySim P1 - Combat' }, { build: 'mutilate', label: 'SixtySim P1 - Assassination' }],
+  'shaman/elemental':    [{ build: 'elemental', label: 'SixtySim P1 - Elemental' }],
+  'shaman/enhancement':  [{ build: 'enhancement', label: 'SixtySim P1 - Enhancement' }],
+  'shaman/restoration':  [{ build: 'resto_shaman', label: 'SixtySim P1 - Resto (Single-Target)' }, { build: 'resto_shaman_party', label: 'SixtySim P1 - Resto (Party)' }],
+  'warlock/dps':         [{ build: 'affliction', label: 'SixtySim P1 - Affliction' }, { build: 'destruction_succubus', label: 'SixtySim P1 - Destruction' }, { build: 'demonology', label: 'SixtySim P1 - Demonology' }],
+  'warrior/dps':         [{ build: 'fury', label: 'SixtySim P1 - Fury' }, { build: 'fury_2h', label: 'SixtySim P1 - Fury 2H' }, { build: 'arms', label: 'SixtySim P1 - Arms' }],
+  'warrior/protection':  [{ build: 'prot_warrior_balanced', label: 'SixtySim P1 - Prot (Balanced)' }, { build: 'prot_warrior_mitigation', label: 'SixtySim P1 - Prot (Mitigation)' }, { build: 'prot_warrior', label: 'SixtySim P1 - Prot (Threat)' }],
+};
+const AP_NORMALIZED_SPECS = new Set(['warrior/dps', 'paladin/retribution', 'rogue/dps', 'shaman/enhancement']);
+
+let sixtySimWeightsCache = null;
+async function loadSixtySimWeights() {
+  if (sixtySimWeightsCache) return sixtySimWeightsCache;
+  const byBuild = new Map();
+  try {
+    const docSw = await fetchJson('https://sixtysim.com/data/sims/stat-weights.json');
+    for (const r of docSw.rows || []) {
+      if (r.gear_set === 'Phase 1' && r.fight === 'bench3' && r.faction === 'horde' && r.weight !== null && r.weight !== undefined) {
+        if (!byBuild.has(r.build)) byBuild.set(r.build, []);
+        byBuild.get(r.build).push(r);
+      }
+    }
+    console.log(`      Loaded SixtySim Horde P1 stat weights for ${byBuild.size} builds.`);
+  } catch (err) {
+    console.warn(`Could not fetch SixtySim stat-weights.json: ${err.message}`);
+  }
+  sixtySimWeightsCache = byBuild;
+  return byBuild;
+}
+
+async function buildSixtySimEpProfiles(sid) {
+  const cfgs = SIXTYSIM_BUILD_MAP[sid];
+  if (!cfgs) return [];
+  const byBuild = await loadSixtySimWeights();
+  if (!byBuild.size) return [];
+  const epMeta = SPEC_EP_META[sid] || { unit: 'DPS', dpsPerEp: 0.50 };
+  const out = [];
+  for (const cfg of cfgs) {
+    const rows = byBuild.get(cfg.build);
+    if (!rows?.length) continue;
+    const stats = {};
+    const pseudo = {};
+    let pctHit = null; let pctCrit = null; let pctHaste = null;
+    for (const r of rows) {
+      const stName = String(r.stat || '');
+      const wVal = Number(r.weight);
+      if (!wVal) continue;
+      const perStr = String(r.per || 'point');
+      if (STAT_NAME_TO_ID[stName] !== undefined) {
+        const idKey = STAT_NAME_TO_ID[stName];
+        let scaled = wVal;
+        if (perStr === '1 %') {
+          if (idKey === '17' || idKey === '19') scaled = wVal / 10.0;
+          else if (idKey === '18') scaled = wVal / 14.0;
+        }
+        stats[idKey] = Math.round(scaled * 1000) / 1000;
+      } else if (PSEUDO_STAT_NAME_TO_KEY[stName]) {
+        pseudo[PSEUDO_STAT_NAME_TO_KEY[stName]] = Math.round(wVal * 1000) / 1000;
+      } else if (/HitPercent$/.test(stName)) {
+        const c = Math.round((wVal / 10.0) * 1000) / 1000;
+        if (pctHit === null || c > pctHit) pctHit = c;
+      } else if (/CritPercent$/.test(stName)) {
+        const c = Math.round((wVal / 14.0) * 1000) / 1000;
+        if (pctCrit === null || c > pctCrit) pctCrit = c;
+      } else if (/HastePercent$/.test(stName)) {
+        const c = Math.round((wVal / 10.0) * 1000) / 1000;
+        if (pctHaste === null || c > pctHaste) pctHaste = c;
+      }
+    }
+    if (stats['17'] === undefined && pctHit !== null) stats['17'] = pctHit;
+    if (stats['18'] === undefined && pctCrit !== null) stats['18'] = pctCrit;
+    if (stats['19'] === undefined && pctHaste !== null) stats['19'] = pctHaste;
+
+    if (AP_NORMALIZED_SPECS.has(sid) && stats['14'] > 0 && Math.abs(stats['14'] - 1.0) > 0.05) {
+      const apBase = stats['14'];
+      for (const k of Object.keys(stats)) stats[k] = Math.round((stats[k] / apBase) * 1000) / 1000;
+      for (const k of Object.keys(pseudo)) pseudo[k] = Math.round((pseudo[k] / apBase) * 1000) / 1000;
+    }
+    if (Object.keys(stats).length || Object.keys(pseudo).length) {
+      out.push({
+        name: cfg.label,
+        unit: epMeta.unit,
+        dpsPerEp: epMeta.dpsPerEp,
+        source: 'sixtysim',
+        stats,
+        pseudo,
+      });
+    }
+  }
+  return out;
+}
 
 async function fetchText(url) {
   const hdrs = { ...HEADERS };
@@ -546,7 +650,8 @@ async function main() {
   }
 
   const ITEM_SLUG_ALIASES = {
-    horn_of_veho: 275736, // Horn of Ve'han renamed in db.json while feralbear bear.gear.siml kept old slug
+    horn_of_veho: 275736,               // Horn of Ve'han renamed in db.json while feralbear bear.gear.siml kept old slug
+    brilliant_watchers_signet: 275982,  // Renamed to Warden's Signet of Brilliance in db.json
   };
 
   const SPEC_CONSUMABLE_FALLBACKS = {
@@ -566,7 +671,12 @@ async function main() {
     }
     let targetIlvl = null;
     const ilvlMatch = s.match(/^(.+)_ilvl(\d+)$/);
-    if (ilvlMatch) { s = ilvlMatch[1]; targetIlvl = Number(ilvlMatch[2]); }
+    if (ilvlMatch) {
+      s = ilvlMatch[1]; targetIlvl = Number(ilvlMatch[2]);
+      if (ITEM_SLUG_ALIASES[s] && itemsById.has(ITEM_SLUG_ALIASES[s])) {
+        return itemsById.get(ITEM_SLUG_ALIASES[s]);
+      }
+    }
     const idMatch = s.match(/^(.+)_(\d{3,6})$/);
     if (idMatch && itemsById.has(Number(idMatch[2]))) return itemsById.get(Number(idMatch[2]));
     if (/^\d+$/.test(s) && itemsById.has(Number(s))) return itemsById.get(Number(s));
@@ -785,8 +895,16 @@ async function main() {
   function classifyPhase(label, slots) {
     const l = label.toLowerCase();
     if (/pre[-_ ]?(raid|bis)|budget|cheap/.test(l)) return /budget|cheap/.test(l) ? 'Pre-Raid (Budget)' : 'Pre-Raid';
-    if (/\bp1\b|phase\s*1|\bphase1\b/.test(l)) return 'Phase 1';
-    if (slots && Object.values(slots).some((s) => s.item?.sourceType === 'Raid')) return 'Phase 1';
+    if (/\bp1\b|phase\s*1|\bphase1\b|\braid\b/.test(l)) return 'Phase 1';
+    let raidCount = 0; let epic65Count = 0;
+    for (const s of Object.values(slots || {})) {
+      if (s.item) {
+        if (s.item.sourceType === 'Raid') raidCount++;
+        if (Number(s.item.quality || 0) >= 4 && Number(s.item.ilvl || 0) >= 65) epic65Count++;
+      }
+    }
+    if (raidCount > 0) return 'Phase 1';
+    if (/\bbis\b/.test(l) && epic65Count >= 4) return 'Phase 1';
     return 'Pre-Raid';
   }
 
@@ -1105,7 +1223,11 @@ async function main() {
     }
 
     const presetsList = [];
-    const gearFiles = files.filter((f) => /\/gear_sets\/.*\.(gear\.siml|gear\.json)$/.test(f) && !/_item_swap\./.test(f)).sort();
+    let gearFiles = files.filter((f) => /\/gear_sets\/.*\.(gear\.siml|gear\.json)$/.test(f) && !/_item_swap\./.test(f)).sort();
+    if (gearVarMap.size > 0) {
+      const refGear = gearFiles.filter((f) => gearVarMap.has(f));
+      if (refGear.length > 0) gearFiles = refGear;
+    }
     const labelCounts = new Map();
     for (const gf of gearFiles) {
       const l = gearLabelMap.get(gf) || toTitleLabel(path.basename(gf));
@@ -1119,8 +1241,14 @@ async function main() {
         ? parseSimlGearLines(parseSimlDocument(raw).gearLines)
         : parseJsonGear(JSON.parse(raw));
       if (Object.keys(slots).length >= 4) {
+        const fileName = path.basename(gf);
         const mapped = gearLabelMap.get(gf);
-        const label = (mapped && labelCounts.get(mapped) === 1) ? mapped : toTitleLabel(path.basename(gf));
+        let fallbackLabel = toTitleLabel(fileName);
+        const bisM = fileName.match(/^bis_(.+)\.gear\.(json|siml)$/i);
+        const preM = fileName.match(/^prebis_(.+)\.gear\.(json|siml)$/i);
+        if (bisM) fallbackLabel = `Phase 1 ${toTitleLabel(bisM[1])}`;
+        else if (preM) fallbackLabel = `Pre-BiS ${toTitleLabel(preM[1])}`;
+        const label = (mapped && labelCounts.get(mapped) === 1) ? mapped : fallbackLabel;
         const gVar = gearVarMap.get(gf) || '';
         if (gVar) gearSlotsByVar.set(gVar, slots);
         resolvedGearSets.push({ path: gf, label, gVar, slots });
@@ -1210,28 +1338,37 @@ async function main() {
       }
     }
 
-    const hasDefaultNamed = presetsList.some((p) => /^Default/i.test(p.name));
-    if ((!hasDefaultNamed && presetsList.length <= 1) && defaultsParsed?.gearLines.length) {
+    const hasDefaultNamed = presetsList.some((p) => /^(Default|Phase 1 BiS)/i.test(p.name));
+    const usesDefaultsEquip = /DefaultsJson\.player\.equipment/.test(presetsTs);
+    if ((!hasDefaultNamed && (usesDefaultsEquip || presetsList.length <= 1)) && defaultsParsed?.gearLines.length) {
       const slots = parseSimlGearLines(defaultsParsed.gearLines);
       if (Object.keys(slots).length) {
+        const dm = presetsTs.match(/makePresetGear\(\s*['"]([^'"]+)['"]\s*,\s*DefaultsJson\.player\.equipment/);
+        const defPresetName = dm ? dm[1] : 'Default BiS';
         const defTal = defaultsParsed.talents || talentsList[0]?.talents || '';
         const tName = talentNameByString.get(defTal) || '';
         totalPresets++;
         totalGearItems += Object.keys(slots).length;
         presetsList.unshift({
-          id: toSlug(`${sid}_default`),
-          name: 'Default BiS',
-          phase: classifyPhase('Default', slots),
+          id: toSlug(`${sid}_${defPresetName}`),
+          name: defPresetName,
+          phase: classifyPhase(defPresetName, slots),
           talents: defTal,
           talentName: tName,
           talentSplit: computeTalentSplit(defTal),
-          epPresetName: matchEpPresetName('Default', epParsed.list),
+          epPresetName: matchEpPresetName(defPresetName, epParsed.list),
           note: 'From defaults.siml',
           origin: 'wowsims',
           slots,
           consumables: { ...defaultConsumes },
         });
       }
+    }
+
+    const sixtyEp = await buildSixtySimEpProfiles(sid);
+    if (sixtyEp.length) {
+      const onlyCalibrated = epParsed.list.length > 0 && epParsed.list.every((e) => e.source === 'calibrated');
+      epParsed.list = onlyCalibrated ? sixtyEp : [...epParsed.list, ...sixtyEp];
     }
 
     specsOut.push({
@@ -1332,6 +1469,82 @@ async function main() {
       }
     }
   } catch { /* optional wowhead-healers */ }
+
+  console.log('[3.6/5] Merging Phase 1 Raid BiS presets (data/phase1-bis.json)...');
+  let sixtySimCredit = '';
+  try {
+    const p1Doc = JSON.parse(await fs.readFile(path.join(PROJECT_ROOT, 'data', 'phase1-bis.json'), 'utf8'));
+    if (p1Doc.credit) sixtySimCredit = String(p1Doc.credit);
+    for (const [specId, p1Spec] of Object.entries(p1Doc.specs || {})) {
+      const targetSpec = specsOut.find((s) => s.id === specId);
+      if (!targetSpec) continue;
+      if (targetSpec.presets.some((p) => p.origin === 'wowsims' && p.phase === 'Phase 1')) continue;
+
+      const addedP1 = [];
+      for (const wp of p1Spec.presets || []) {
+        const pOrigin = wp.origin || 'sixtysim';
+        const altBadge = pOrigin === 'wowhead' ? 'Wowhead Alt' : 'SixtySim Alt';
+        const pSlots = {};
+        for (const [sk, ws] of Object.entries(wp.slots || {})) {
+          let rawItem = itemsById.get(Number(ws.itemId));
+          if (!rawItem) continue;
+          let needsSwap = false;
+          if (isAllianceOnlyItem(rawItem)) {
+            if (allianceToHordeMirror.has(Number(rawItem.id))) rawItem = allianceToHordeMirror.get(Number(rawItem.id));
+            else needsSwap = true;
+          }
+          const resolvedItem = formatResolvedItem(rawItem, null, pOrigin);
+          const resolvedEnc = ws.enchantEffectId && enchantsByEffectId.has(Number(ws.enchantEffectId))
+            ? formatResolvedEnchant(enchantsByEffectId.get(Number(ws.enchantEffectId)), pOrigin)
+            : null;
+          const altsArr = (ws.altIds || [])
+            .map((aid) => {
+              const rawA = itemsById.get(Number(aid));
+              if (!rawA) return null;
+              if (isAllianceOnlyItem(rawA)) return allianceToHordeMirror.get(Number(aid)) || null;
+              return rawA;
+            })
+            .filter(Boolean)
+            .map((rawAlt) => ({ ...formatResolvedItem(rawAlt, null, pOrigin), badge: altBadge }));
+          pSlots[sk] = {
+            item: resolvedItem,
+            enchant: resolvedEnc,
+            alts: altsArr,
+            note: ws.note || '',
+            lootPrio: '',
+            ...(needsSwap ? { needsHordeSwap: true } : {}),
+          };
+        }
+        const pTal = wp.talents || '';
+        const pName = wp.name;
+        addedP1.push({
+          id: toSlug(`${specId}_${pName}`),
+          name: pName,
+          phase: wp.phase || 'Phase 1',
+          talents: pTal,
+          talentName: wp.talentName || pName,
+          talentSplit: wp.talentSplit || computeTalentSplit(pTal),
+          epPresetName: wp.epPresetName || '',
+          note: wp.note || '',
+          origin: pOrigin,
+          guideUrl: wp.guideUrl || '',
+          enchantsGuideUrl: wp.enchantsGuideUrl || '',
+          slots: pSlots,
+          consumables: { ...targetSpec.defaultConsumables },
+        });
+        totalPresets++;
+        totalGearItems += Object.keys(pSlots).length;
+      }
+      targetSpec.presets.unshift(...addedP1);
+    }
+  } catch { /* optional phase1-bis */ }
+
+  const phaseRank = (ph) => (ph === 'Phase 1' ? 0 : ph === 'Pre-Raid' ? 1 : 2);
+  for (const sp of specsOut) {
+    if (sp.presets.length > 1) {
+      sp.presets.sort((a, b) => phaseRank(a.phase) - phaseRank(b.phase));
+    }
+  }
 
   console.log('[4/5] Merging custom guild overrides...');
   let overridesMeta = { guildName: "OrgrimmarBanden's War Room", raidLaunchDate: '2026-12-09', announcement: '' };
@@ -1618,6 +1831,7 @@ async function main() {
   const bisData = {
     generatedAt: nowIso,
     sourceRepo: 'https://github.com/wowsims/forever',
+    sixtysimCredit: sixtySimCredit || 'Phase 1 sim data & stat weights credited to SixtySim (sixtysim.com).',
     commit: { sha: commitSha, short: commitSha.slice(0, 7), date: commitDate, message: commitMsg, url: commitUrl },
     meta: overridesMeta,
     stats: {
@@ -1696,8 +1910,11 @@ async function main() {
   };
 
   for (const sp of specsOut) {
+    const validEpNames = new Set((sp.epWeights || []).map((e) => e.name));
     for (const pr of sp.presets) {
-      if (!pr.epPresetName) pr.epPresetName = matchEpPresetName(pr.name, sp.epWeights);
+      if (!pr.epPresetName || !validEpNames.has(pr.epPresetName)) {
+        pr.epPresetName = matchEpPresetName(pr.name, sp.epWeights);
+      }
     }
   }
 

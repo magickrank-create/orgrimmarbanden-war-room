@@ -12,7 +12,7 @@ import {
   wowheadSpellDataAttr,
   wowheadSpellUrl,
   wowheadUrl,
-} from '../constants.js?v=forever13';
+} from '../constants.js?v=forever14';
 import {
   encodeShareHash,
   evaluateRaiderAgainstPreset,
@@ -22,7 +22,7 @@ import {
   saveSelectedChar,
   state,
   toggleOwnedSlot,
-} from '../state.js?v=forever13';
+} from '../state.js?v=forever14';
 import {
   STAT_LABELS,
   compareItems,
@@ -34,8 +34,8 @@ import {
   resetCustomEpWeights,
   scoreEnchant,
   setCustomEpWeight,
-} from '../statWeights.js?v=forever13';
-import { renderTalentViewer } from './talentViewer.js?v=forever13';
+} from '../statWeights.js?v=forever14';
+import { renderTalentViewer } from './talentViewer.js?v=forever14';
 
 function getRecentChangedMap() {
   const map = new Map();
@@ -108,7 +108,7 @@ function renderWeightsPanel(activeSpec, activeWeights) {
       <div class="weights-panel-head">
         <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;">
           <strong>Stat Weights (${escapeHtml(activeSpec.specName)})</strong>
-          <span class="tag ${activeWeights.source === 'calibrated' ? 'tag-custom' : 'tag-wowsims'}">${activeWeights.source === 'calibrated' ? 'Calibrated Default' : 'WoWSims Forever EP'}</span>
+          <span class="tag ${activeWeights.source === 'calibrated' ? 'tag-custom' : activeWeights.source === 'sixtysim' ? 'tag-sixtysim' : 'tag-wowsims'}">${activeWeights.source === 'calibrated' ? 'Calibrated Default' : activeWeights.source === 'sixtysim' ? 'SixtySim P1 EP' : 'WoWSims Forever EP'}</span>
           ${epPresets.length > 1 ? `
             <select id="epPresetSelect" style="background:var(--bg-0);border:1px solid var(--border);color:var(--text-0);border-radius:6px;padding:3px 8px;font-size:12px;">
               ${epPresets.map((ep) => `<option value="${escapeHtml(ep.name)}" ${ep.name === activeWeights.name ? 'selected' : ''}>${escapeHtml(ep.name)}</option>`).join('')}
@@ -273,6 +273,7 @@ export function renderBisGrid(root, ctx) {
       <span class="tab-badge">${escapeHtml(p.phase)}</span>
       ${p.origin === 'custom' ? '<span class="tag tag-custom">Custom</span>' : ''}
       ${p.origin === 'wowhead' ? '<span class="tag tag-wowhead">Wowhead</span>' : ''}
+      ${p.origin === 'sixtysim' ? '<span class="tag tag-sixtysim">SixtySim</span>' : ''}
     </button>
   `).join('');
 
@@ -304,6 +305,7 @@ export function renderBisGrid(root, ctx) {
           <span class="tag tag-wowsims">${escapeHtml(activeSpec.role)}</span>
           <span class="tag tag-upgrade">${escapeHtml(activePreset.phase)}</span>
           ${activePreset.origin === 'wowhead' ? '<span class="tag tag-wowhead">Wowhead Forever BiS</span>' : ''}
+          ${activePreset.origin === 'sixtysim' ? '<span class="tag tag-sixtysim">SixtySim P1 BiS</span>' : ''}
         </div>
         <div class="spec-meta-row">
           ${isTalentsMode
@@ -337,7 +339,7 @@ export function renderBisGrid(root, ctx) {
             <span style="color:var(--text-2);font-size:11px;">to BiS</span>
           </div>
         ` : ''}
-        ${(activePreset.guideUrl || activeSpec.wowheadGuideUrl) ? `<a class="btn btn-sm" href="${escapeHtml(activePreset.guideUrl || activeSpec.wowheadGuideUrl)}" target="_blank" rel="noopener">Wowhead Guide &#8599;</a>` : ''}
+        ${(activePreset.guideUrl || activeSpec.wowheadGuideUrl) ? `<a class="btn btn-sm" href="${escapeHtml(activePreset.guideUrl || activeSpec.wowheadGuideUrl)}" target="_blank" rel="noopener">${(activePreset.guideUrl || activeSpec.wowheadGuideUrl).includes('sixtysim.com') ? 'SixtySim Guide' : 'Wowhead Guide'} &#8599;</a>` : ''}
         <a class="btn btn-sm" href="${escapeHtml(activeSpec.wowsimsUrl)}" target="_blank" rel="noopener">Open in WoWSims &#8599;</a>
         <button class="btn btn-sm" id="shareProgressBtn" type="button">Share Progress</button>
         <button class="btn btn-sm" id="copyTsvBtn" type="button">Copy TSV</button>
@@ -384,7 +386,7 @@ export function renderBisGrid(root, ctx) {
             <th class="sortable" data-sort="slot">Slot ${state.sortField === 'slot' ? (state.sortDir === 'asc' ? '▲' : '▼') : ''}</th>
             <th class="sortable" data-sort="ilvl">${state.compareMode ? escapeHtml(activePreset.name) : 'BiS Item'} ${state.sortField === 'ilvl' ? (state.sortDir === 'asc' ? '▲' : '▼') : ''}</th>
             ${overlayRaider ? `<th>Equipped (${escapeHtml(overlayRaider.name)})</th>` : ''}
-            ${state.compareMode ? `<th>${escapeHtml(comparePreset.name)} (${escapeHtml(comparePreset.phase)})</th>` : `<th>Pre-Raid Alternatives (#1 / #2)</th>`}
+            ${state.compareMode ? `<th>${escapeHtml(comparePreset.name)} (${escapeHtml(comparePreset.phase)})</th>` : `<th>${activePreset.phase === 'Phase 1' ? 'Ranked Alternatives (#1 / #2)' : 'Pre-Raid Alternatives (#1 / #2)'}</th>`}
             <th>Enchant</th>
             <th class="sortable" data-sort="source">Source / Boss / Zone ${state.sortField === 'source' ? (state.sortDir === 'asc' ? '▲' : '▼') : ''}</th>
             <th>Notes / Prio</th>
