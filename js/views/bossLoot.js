@@ -1,6 +1,6 @@
-import { CLASS_COLORS, SLOT_LABELS, SLOT_ORDER, escapeHtml, iconUrl, qualityClass, sourceTagClass, wowheadItemDataAttr, wowheadUrl } from '../constants.js?v=forever14';
-import { matchArmoryItem, saveLastSpec, state, notify } from '../state.js?v=forever14';
-import { compareItems, formatOutputNumber, getActiveEpWeights, scoreItem } from '../statWeights.js?v=forever14';
+import { CLASS_COLORS, SLOT_LABELS, SLOT_ORDER, escapeHtml, iconUrl, qualityClass, sourceTagClass, wowheadItemDataAttr, wowheadUrl } from '../constants.js?v=forever15';
+import { matchArmoryItem, saveLastSpec, state, notify } from '../state.js?v=forever15';
+import { compareItems, formatOutputNumber, getActiveEpWeights, scoreItem } from '../statWeights.js?v=forever15';
 
 export function buildBossLootIndex(data, phaseFilter = 'All') {
   const byItem = new Map();
@@ -67,7 +67,8 @@ export function renderBossLoot(root, ctx) {
       for (const r of raiders) {
         if (seen.has(r.name)) continue;
         if (r.specId !== w.specId) continue;
-        if (r.presetId && r.presetId !== w.presetId) continue;
+        const rPr = sp?.presets?.find((p) => p.id === r.presetId) || null;
+        if (r.presetId && rPr && rPr.phase === w.phase && r.presetId !== w.presetId) continue;
         const eq = r.gear?.[entry.slot] || null;
         const eqPair = pairSlot ? (r.gear?.[pairSlot] || null) : null;
         if (matchArmoryItem(eq, entry.item) || matchArmoryItem(eqPair, entry.item)) continue;
