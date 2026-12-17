@@ -1470,6 +1470,140 @@ async function main() {
     }
   } catch { /* optional wowhead-healers */ }
 
+  console.log('[3.55/5] Syncing XnWLK Warlock BiS (github.com/XNWLK/BIS)...');
+  try {
+    const xnHtml = await fetchText('https://raw.githubusercontent.com/XNWLK/BIS/main/index.html');
+    const xnMatch = xnHtml.match(/<script[^>]*id="data"[^>]*>([\s\S]*?)<\/script>/);
+    if (xnMatch) {
+      const xnDoc = JSON.parse(xnMatch[1]);
+      const warlockSpec = specsOut.find((s) => s.id === 'warlock/dps');
+      if (warlockSpec && xnDoc) {
+        const xnEnchants = xnDoc.enchants || {};
+        const xnSlotMap = { mainHand: 'main_hand', offHand: 'off_hand' };
+        const addedXn = [];
+
+        const matchXnTalent = (bKey) => {
+          const pat = /wrack/i.test(bKey) ? /wrack|aff/i
+            : /fire/i.test(bKey) ? /fire/i
+            : /demo/i.test(bKey) ? /shadow|demo/i
+            : /destro/i;
+          const hit = (warlockSpec.talents || []).find((te) => pat.test(te.name));
+          return hit?.talents || warlockSpec.talents?.[0]?.talents || '';
+        };
+
+        const convertXnGroup = (buildsArr, phaseLabel, hashPrefix) => {
+          if (!Array.isArray(buildsArr)) return;
+          const sortedB = [...buildsArr].sort((a, b) => Number(b.dps || 0) - Number(a.dps || 0));
+          for (const b of sortedB) {
+            const bKey = String(b.key || '');
+            const bShort = String(b.short || bKey);
+            const bName = `${bShort} (${phaseLabel})`;
+            const gUrl = `https://xnwlk.github.io/BIS/#${hashPrefix}${bKey.replace(/_/g, '-')}`;
+            const isPre = phaseLabel !== 'Phase 1';
+
+            const pSlots = {};
+            for (const [rawSk, rawId] of Object.entries(b.slots || {})) {
+              const sk = xnSlotMap[rawSk] || rawSk;
+              const iid = Number(rawId);
+              if (!itemsById.has(iid)) continue;
+              let rawIt = itemsById.get(iid);
+              let needsSwap = false;
+              if (isAllianceOnlyItem(rawIt)) {
+                if (allianceToHordeMirror.has(iid)) rawIt = allianceToHordeMirror.get(iid);
+                else needsSwap = true;
+              }
+              const resolvedItem = formatResolvedItem(rawIt, null, 'xnwlk');
+
+              let resolvedEnc = null;
+              const eLabel = b.ench?.[rawSk];
+              if (eLabel) {
+                let eid = Number(xnEnchants[eLabel]?.id || 0);
+                if (!eid && eLabel === 'Minor Speed') eid = 911;
+                if (eid > 0 && enchantsByEffectId.has(eid)) {
+                  resolvedEnc = formatResolvedEnchant(enchantsByEffectId.get(eid), 'xnwlk');
+                }
+              }
+
+              const altsArr = [];
+              const ao = b.alts?.[rawSk];
+              if (ao) {
+                const candIds = [];
+                if (!isPre && ao.up?.id) candIds.push(Number(ao.up.id));
+                for (const ae of ao.alts || []) {
+                  if (ae?.id) candIds.push(Number(ae.id));
+                }
+                const seenAltIds = new Set([Number(resolvedItem.id)]);
+                for (const aidInt of candIds) {
+                  if (altsArr.length >= 2) break;
+                  let rawAlt = itemsById.get(aidInt);
+                  if (!rawAlt) continue;
+                  if (isAllianceOnlyItem(rawAlt)) {
+                    rawAlt = allianceToHordeMirror.get(aidInt);
+                    if (!rawAlt) continue;
+                  }
+                  const afmt = formatResolvedItem(rawAlt, null, 'xnwlk');
+                  if (isPre && afmt.sourceType === 'Raid') continue;
+                  if (seenAltIds.has(Number(afmt.id))) continue;
+                  seenAltIds.add(Number(afmt.id));
+                  afmt.badge = 'XnWLK Alt';
+                  altsArr.push(afmt);
+                }
+              }
+
+              pSlots[sk] = {
+                item: resolvedItem,
+                enchant: resolvedEnc,
+                alts: altsArr,
+                note: '',
+                lootPrio: '',
+                ...(needsSwap ? { needsHordeSwap: true } : {}),
+              };
+            }
+
+            const epName = /wrack/i.test(bKey) ? 'SixtySim P1 - Affliction'
+              : /demo/i.test(bKey) ? 'SixtySim P1 - Demonology'
+              : 'SixtySim P1 - Destruction';
+
+            addedXn.push({
+              id: toSlug(`warlock/dps_${bName}`),
+              name: bName,
+              phase: phaseLabel,
+              talents: matchXnTalent(bKey),
+              talentName: bShort,
+              talentSplit: String(b.spec || ''),
+              epPresetName: epName,
+              note: `XnWLK Warlock Sim (${b.dps} DPS - ${b.name})`,
+              origin: 'xnwlk',
+              guideUrl: gUrl,
+              enchantsGuideUrl: '',
+              slots: pSlots,
+              consumables: { ...warlockSpec.defaultConsumables },
+            });
+          }
+        };
+
+        convertXnGroup(xnDoc.p1?.builds, 'Phase 1', 'p1-');
+        convertXnGroup(xnDoc.builds, 'Pre-Raid', '');
+
+        if (addedXn.length) {
+          for (const oldPr of warlockSpec.presets) {
+            totalPresets--;
+            totalGearItems -= Object.keys(oldPr.slots || {}).length;
+          }
+          warlockSpec.presets.length = 0;
+          for (const xp of addedXn) {
+            warlockSpec.presets.push(xp);
+            totalPresets++;
+            totalGearItems += Object.keys(xp.slots).length;
+          }
+          console.log(`      Synced ${addedXn.length} XnWLK Warlock presets (Phase 1 + Pre-Raid).`);
+        }
+      }
+    }
+  } catch (err) {
+    console.warn(`Could not sync XnWLK Warlock BiS: ${err.message}`);
+  }
+
   console.log('[3.6/5] Merging Phase 1 Raid BiS presets (data/phase1-bis.json)...');
   let sixtySimCredit = '';
   try {
@@ -1478,7 +1612,7 @@ async function main() {
     for (const [specId, p1Spec] of Object.entries(p1Doc.specs || {})) {
       const targetSpec = specsOut.find((s) => s.id === specId);
       if (!targetSpec) continue;
-      if (targetSpec.presets.some((p) => p.origin === 'wowsims' && p.phase === 'Phase 1')) continue;
+      if (targetSpec.presets.some((p) => (p.origin === 'wowsims' || p.origin === 'xnwlk') && p.phase === 'Phase 1')) continue;
 
       const addedP1 = [];
       for (const wp of p1Spec.presets || []) {

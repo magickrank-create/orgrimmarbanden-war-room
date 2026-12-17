@@ -1,5 +1,5 @@
-import { SLOT_ORDER } from './constants.js?v=forever15';
-import { evaluateRaiderAgainstPreset, matchArmoryItem, state } from './state.js?v=forever15';
+import { SLOT_ORDER } from './constants.js?v=forever16';
+import { evaluateRaiderAgainstPreset, matchArmoryItem, state } from './state.js?v=forever16';
 import {
   STAT_LABELS,
   compareItems,
@@ -8,7 +8,7 @@ import {
   getItemStatData,
   scoreEnchant,
   scoreItem,
-} from './statWeights.js?v=forever15';
+} from './statWeights.js?v=forever16';
 
 const round1 = (v) => Math.round(Number(v) * 10) / 10;
 

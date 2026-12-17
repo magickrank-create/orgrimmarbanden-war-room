@@ -12,7 +12,7 @@ import {
   wowheadSpellDataAttr,
   wowheadSpellUrl,
   wowheadUrl,
-} from '../constants.js?v=forever15';
+} from '../constants.js?v=forever16';
 import {
   encodeShareHash,
   evaluateRaiderAgainstPreset,
@@ -22,7 +22,7 @@ import {
   saveSelectedChar,
   state,
   toggleOwnedSlot,
-} from '../state.js?v=forever15';
+} from '../state.js?v=forever16';
 import {
   STAT_LABELS,
   compareItems,
@@ -34,8 +34,8 @@ import {
   resetCustomEpWeights,
   scoreEnchant,
   setCustomEpWeight,
-} from '../statWeights.js?v=forever15';
-import { renderTalentViewer } from './talentViewer.js?v=forever15';
+} from '../statWeights.js?v=forever16';
+import { renderTalentViewer } from './talentViewer.js?v=forever16';
 
 function getRecentChangedMap() {
   const map = new Map();
@@ -274,6 +274,7 @@ export function renderBisGrid(root, ctx) {
       ${p.origin === 'custom' ? '<span class="tag tag-custom">Custom</span>' : ''}
       ${p.origin === 'wowhead' ? '<span class="tag tag-wowhead">Wowhead</span>' : ''}
       ${p.origin === 'sixtysim' ? '<span class="tag tag-sixtysim">SixtySim</span>' : ''}
+      ${p.origin === 'xnwlk' ? '<span class="tag tag-xnwlk">XnWLK</span>' : ''}
     </button>
   `).join('');
 
@@ -306,6 +307,7 @@ export function renderBisGrid(root, ctx) {
           <span class="tag tag-upgrade">${escapeHtml(activePreset.phase)}</span>
           ${activePreset.origin === 'wowhead' ? '<span class="tag tag-wowhead">Wowhead Forever BiS</span>' : ''}
           ${activePreset.origin === 'sixtysim' ? '<span class="tag tag-sixtysim">SixtySim P1 BiS</span>' : ''}
+          ${activePreset.origin === 'xnwlk' ? '<span class="tag tag-xnwlk">XnWLK Warlock BiS</span>' : ''}
         </div>
         <div class="spec-meta-row">
           ${isTalentsMode
@@ -339,7 +341,7 @@ export function renderBisGrid(root, ctx) {
             <span style="color:var(--text-2);font-size:11px;">to BiS</span>
           </div>
         ` : ''}
-        ${(activePreset.guideUrl || activeSpec.wowheadGuideUrl) ? `<a class="btn btn-sm" href="${escapeHtml(activePreset.guideUrl || activeSpec.wowheadGuideUrl)}" target="_blank" rel="noopener">${(activePreset.guideUrl || activeSpec.wowheadGuideUrl).includes('sixtysim.com') ? 'SixtySim Guide' : 'Wowhead Guide'} &#8599;</a>` : ''}
+        ${(activePreset.guideUrl || activeSpec.wowheadGuideUrl) ? (() => { const gUrl = activePreset.guideUrl || activeSpec.wowheadGuideUrl; const gLbl = gUrl.includes('xnwlk.github.io') ? 'XnWLK BiS' : gUrl.includes('sixtysim.com') ? 'SixtySim Guide' : 'Wowhead Guide'; return `<a class="btn btn-sm" href="${escapeHtml(gUrl)}" target="_blank" rel="noopener">${gLbl} &#8599;</a>`; })() : ''}
         <a class="btn btn-sm" href="${escapeHtml(activeSpec.wowsimsUrl)}" target="_blank" rel="noopener">Open in WoWSims &#8599;</a>
         <button class="btn btn-sm" id="shareProgressBtn" type="button">Share Progress</button>
         <button class="btn btn-sm" id="copyTsvBtn" type="button">Copy TSV</button>

@@ -1822,6 +1822,164 @@ if (Test-Path $whPath) {
     }
 }
 
+Write-Host '[3.55/5] Syncing XnWLK Warlock BiS (github.com/XNWLK/BIS)...'
+try {
+    $xnHtml = Fetch-Text 'https://raw.githubusercontent.com/XNWLK/BIS/main/index.html'
+    $xnMatch = [regex]::Match($xnHtml, '<script[^>]*id="data"[^>]*>([\s\S]*?)</script>')
+    if ($xnMatch.Success) {
+        $xnDoc = Parse-FastJson $xnMatch.Groups[1].Value
+        $warlockSpec = $specsOut | Where-Object { $_.id -eq 'warlock/dps' } | Select-Object -First 1
+        if ($warlockSpec -and $xnDoc) {
+            $xnEnchants = if ($xnDoc.ContainsKey('enchants')) { $xnDoc['enchants'] } else { @{} }
+            $xnSlotMap = @{ 'mainHand' = 'main_hand'; 'offHand' = 'off_hand' }
+            $addedXn = New-Object System.Collections.ArrayList
+
+            $matchXnTalent = {
+                param([string]$bKey)
+                $pat = if ($bKey -match 'wrack') { 'wrack|aff' }
+                       elseif ($bKey -match 'fire') { 'fire' }
+                       elseif ($bKey -match 'demo') { 'shadow|demo' }
+                       else { 'destro' }
+                foreach ($te in $warlockSpec.talents) {
+                    if ([string]$te.name -match $pat) { return [string]$te.talents }
+                }
+                if ($warlockSpec.talents.Count -gt 0) { return [string]$warlockSpec.talents[0].talents }
+                return ''
+            }
+
+            $convertXnGroup = {
+                param($buildsArr, [string]$phaseLabel, [string]$hashPrefix)
+                if (-not $buildsArr) { return }
+                $sortedB = @($buildsArr | Sort-Object { [double]$_['dps'] } -Descending)
+                foreach ($b in $sortedB) {
+                    $bKey = [string]$b['key']
+                    $bShort = [string]$b['short']
+                    $bName = "$bShort ($phaseLabel)"
+                    $bSlug = $bKey -replace '_', '-'
+                    $gUrl = "https://xnwlk.github.io/BIS/#$hashPrefix$bSlug"
+                    $isPre = ($phaseLabel -ne 'Phase 1')
+
+                    $pSlots = [ordered]@{}
+                    if ($b.ContainsKey('slots') -and $b['slots']) {
+                        foreach ($rawSk in $b['slots'].Keys) {
+                            $sk = if ($xnSlotMap.ContainsKey($rawSk)) { $xnSlotMap[$rawSk] } else { $rawSk }
+                            $iid = [int]$b['slots'][$rawSk]
+                            if (-not $itemsById.ContainsKey($iid)) { continue }
+                            $rawIt = $itemsById[$iid]
+                            $needsSwap = $false
+                            if (Is-AllianceOnlyItem $rawIt) {
+                                if ($allianceToHordeMirror.ContainsKey($iid)) { $rawIt = $allianceToHordeMirror[$iid] }
+                                else { $needsSwap = $true }
+                            }
+                            $resolvedItem = Format-ResolvedItem $rawIt $null 'xnwlk'
+
+                            $resolvedEnc = $null
+                            if ($b.ContainsKey('ench') -and $b['ench'] -and $b['ench'].ContainsKey($rawSk)) {
+                                $eLabel = [string]$b['ench'][$rawSk]
+                                $eid = 0
+                                if ($xnEnchants.ContainsKey($eLabel) -and $xnEnchants[$eLabel].ContainsKey('id') -and $xnEnchants[$eLabel]['id']) {
+                                    $eid = [int]$xnEnchants[$eLabel]['id']
+                                } elseif ($eLabel -eq 'Minor Speed') {
+                                    $eid = 911
+                                }
+                                if ($eid -gt 0 -and $enchantsByEffectId.ContainsKey($eid)) {
+                                    $resolvedEnc = Format-ResolvedEnchant $enchantsByEffectId[$eid] 'xnwlk'
+                                }
+                            }
+
+                            $altsArr = @()
+                            if ($b.ContainsKey('alts') -and $b['alts'] -and $b['alts'].ContainsKey($rawSk)) {
+                                $ao = $b['alts'][$rawSk]
+                                $candIds = New-Object System.Collections.ArrayList
+                                if (-not $isPre -and $ao.ContainsKey('up') -and $ao['up'] -and $ao['up'].ContainsKey('id')) {
+                                    [void]$candIds.Add([int]$ao['up']['id'])
+                                }
+                                if ($ao.ContainsKey('alts') -and $ao['alts']) {
+                                    foreach ($ae in $ao['alts']) {
+                                        if ($ae.ContainsKey('id')) { [void]$candIds.Add([int]$ae['id']) }
+                                    }
+                                }
+                                $seenAltIds = New-Object System.Collections.Generic.HashSet[int]
+                                [void]$seenAltIds.Add([int]$resolvedItem.id)
+                                foreach ($aidInt in $candIds) {
+                                    if ($altsArr.Count -ge 2) { break }
+                                    if (-not $itemsById.ContainsKey($aidInt)) { continue }
+                                    $rawAlt = $itemsById[$aidInt]
+                                    if (Is-AllianceOnlyItem $rawAlt) {
+                                        if ($allianceToHordeMirror.ContainsKey($aidInt)) { $rawAlt = $allianceToHordeMirror[$aidInt] }
+                                        else { continue }
+                                    }
+                                    $afmt = Format-ResolvedItem $rawAlt $null 'xnwlk'
+                                    if ($isPre -and $afmt.sourceType -eq 'Raid') { continue }
+                                    if (-not $seenAltIds.Add([int]$afmt.id)) { continue }
+                                    $afmt['badge'] = 'XnWLK Alt'
+                                    $altsArr += $afmt
+                                }
+                            }
+
+                            $slotEntry = [ordered]@{
+                                item     = $resolvedItem
+                                enchant  = $resolvedEnc
+                                alts     = @($altsArr)
+                                note     = ''
+                                lootPrio = ''
+                            }
+                            if ($needsSwap) { $slotEntry['needsHordeSwap'] = $true }
+                            $pSlots[$sk] = $slotEntry
+                        }
+                    }
+
+                    $epName = if ($bKey -match 'wrack') { 'SixtySim P1 - Affliction' }
+                              elseif ($bKey -match 'demo') { 'SixtySim P1 - Demonology' }
+                              else { 'SixtySim P1 - Destruction' }
+                    $pTal = & $matchXnTalent $bKey
+                    $consClone = [ordered]@{}
+                    foreach ($ck in $warlockSpec.defaultConsumables.Keys) { $consClone[$ck] = $warlockSpec.defaultConsumables[$ck] }
+
+                    [void]$addedXn.Add([ordered]@{
+                        id               = (To-Slug ('warlock/dps_' + $bName))
+                        name             = $bName
+                        phase            = $phaseLabel
+                        talents          = $pTal
+                        talentName       = $bShort
+                        talentSplit      = $(if ($b.ContainsKey('spec')) { [string]$b['spec'] } else { '' })
+                        epPresetName     = $epName
+                        note             = "XnWLK Warlock Sim ($($b['dps']) DPS - $($b['name']))"
+                        origin           = 'xnwlk'
+                        guideUrl         = $gUrl
+                        enchantsGuideUrl = ''
+                        slots            = $pSlots
+                        consumables      = $consClone
+                    })
+                }
+            }
+
+            if ($xnDoc.ContainsKey('p1') -and $xnDoc['p1'].ContainsKey('builds')) {
+                & $convertXnGroup $xnDoc['p1']['builds'] 'Phase 1' 'p1-'
+            }
+            if ($xnDoc.ContainsKey('builds')) {
+                & $convertXnGroup $xnDoc['builds'] 'Pre-Raid' ''
+            }
+
+            if ($addedXn.Count -gt 0) {
+                foreach ($oldPr in $warlockSpec.presets) {
+                    $totalPresets--
+                    $totalGearItems -= $oldPr.slots.Count
+                }
+                $warlockSpec.presets.Clear()
+                foreach ($xp in $addedXn) {
+                    [void]$warlockSpec.presets.Add($xp)
+                    $totalPresets++
+                    $totalGearItems += $xp.slots.Count
+                }
+                Write-Host ("      Synced {0} XnWLK Warlock presets (Phase 1 + Pre-Raid)." -f $addedXn.Count)
+            }
+        }
+    }
+} catch {
+    Write-Warning "Could not sync XnWLK Warlock BiS: $_"
+}
+
 Write-Host '[3.6/5] Merging Phase 1 Raid BiS presets (data/phase1-bis.json)...'
 $p1Path = Join-Path $ProjectRoot 'data\phase1-bis.json'
 $sixtySimCredit = ''
@@ -1833,7 +1991,7 @@ if (Test-Path $p1Path) {
             $p1Spec = $p1Doc['specs'][$specId]
             $targetSpec = $specsOut | Where-Object { $_.id -eq $specId } | Select-Object -First 1
             if (-not $targetSpec) { continue }
-            $hasOfficialWowsimsP1 = @($targetSpec.presets | Where-Object { $_.origin -eq 'wowsims' -and $_.phase -eq 'Phase 1' }).Count -gt 0
+            $hasOfficialWowsimsP1 = @($targetSpec.presets | Where-Object { ($_.origin -eq 'wowsims' -or $_.origin -eq 'xnwlk') -and $_.phase -eq 'Phase 1' }).Count -gt 0
             if ($hasOfficialWowsimsP1) { continue }
 
             if ($p1Spec.ContainsKey('presets')) {

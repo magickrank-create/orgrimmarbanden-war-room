@@ -11,10 +11,10 @@ import {
   sourceTagClass,
   wowheadItemDataAttr,
   wowheadUrl,
-} from './constants.js?v=forever15';
-import { downloadAddonDumpJson, downloadAddonDumpLua } from './exportDump.js?v=forever15';
-import { exportWorkbook } from './exportXlsx.js?v=forever15';
-import { compareItems, formatDeltaBadge, formatOutputNumber, getActiveEpWeights, scoreEnchant, scoreItem } from './statWeights.js?v=forever15';
+} from './constants.js?v=forever16';
+import { downloadAddonDumpJson, downloadAddonDumpLua } from './exportDump.js?v=forever16';
+import { exportWorkbook } from './exportXlsx.js?v=forever16';
+import { compareItems, formatDeltaBadge, formatOutputNumber, getActiveEpWeights, scoreEnchant, scoreItem } from './statWeights.js?v=forever16';
 import {
   applyShareHashIfPresent,
   loadPersistedState,
@@ -26,13 +26,13 @@ import {
   saveSidebarCollapsed,
   state,
   subscribe,
-} from './state.js?v=forever15';
-import { renderBisGrid } from './views/bisGrid.js?v=forever15';
-import { renderBossLoot } from './views/bossLoot.js?v=forever15';
-import { renderChangelog } from './views/changelog.js?v=forever15';
-import { renderConsumables } from './views/consumables.js?v=forever15';
-import { renderGuildRoster } from './views/guildRoster.js?v=forever15';
-import { renderOverrideStudio } from './views/overrideStudio.js?v=forever15';
+} from './state.js?v=forever16';
+import { renderBisGrid } from './views/bisGrid.js?v=forever16';
+import { renderBossLoot } from './views/bossLoot.js?v=forever16';
+import { renderChangelog } from './views/changelog.js?v=forever16';
+import { renderConsumables } from './views/consumables.js?v=forever16';
+import { renderGuildRoster } from './views/guildRoster.js?v=forever16';
+import { renderOverrideStudio } from './views/overrideStudio.js?v=forever16';
 
 const appEl = document.getElementById('app');
 const viewRoot = document.getElementById('viewRoot');
