@@ -16,20 +16,20 @@ import {
   wowheadSpellDataAttr,
   wowheadSpellUrl,
   wowheadUrl,
-} from '../constants.js?v=forever16';
+} from '../constants.js?v=forever17';
 import {
   evaluateRaiderAgainstPreset,
   notify,
   saveLastSpec,
   saveSelectedChar,
   state,
-} from '../state.js?v=forever16';
+} from '../state.js?v=forever17';
 import {
   evaluateSetUpgrades,
   formatDeltaBadge,
   formatOutputNumber,
   getActiveEpWeights,
-} from '../statWeights.js?v=forever16';
+} from '../statWeights.js?v=forever17';
 
 function getRaiderSpec(raider) {
   return state.data?.specs?.find((s) => s.id === raider.specId) || null;
@@ -160,7 +160,7 @@ function renderRaiderDetail(root, ctx, raider) {
             const statusBadge = status === 'bis'
               ? '<span class="tag tag-quest">BiS ✓</span>'
               : status === 'alt'
-                ? '<span class="tag tag-dungeon">Pre-Raid Alt</span>'
+                ? '<span class="tag tag-dungeon">Ranked Alt</span>'
                 : status === 'upgrade'
                   ? '<span class="tag tag-upgrade">Needs Upgrade</span>'
                   : '<span class="tag tag-wowsims">—</span>';

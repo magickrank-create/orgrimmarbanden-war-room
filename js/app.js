@@ -11,10 +11,10 @@ import {
   sourceTagClass,
   wowheadItemDataAttr,
   wowheadUrl,
-} from './constants.js?v=forever16';
-import { downloadAddonDumpJson, downloadAddonDumpLua } from './exportDump.js?v=forever16';
-import { exportWorkbook } from './exportXlsx.js?v=forever16';
-import { compareItems, formatDeltaBadge, formatOutputNumber, getActiveEpWeights, scoreEnchant, scoreItem } from './statWeights.js?v=forever16';
+} from './constants.js?v=forever17';
+import { downloadAddonDumpJson, downloadAddonDumpLua } from './exportDump.js?v=forever17';
+import { exportWorkbook } from './exportXlsx.js?v=forever17';
+import { compareItems, formatDeltaBadge, formatOutputNumber, getActiveEpWeights, scoreEnchant, scoreItem } from './statWeights.js?v=forever17';
 import {
   applyShareHashIfPresent,
   loadPersistedState,
@@ -26,13 +26,13 @@ import {
   saveSidebarCollapsed,
   state,
   subscribe,
-} from './state.js?v=forever16';
-import { renderBisGrid } from './views/bisGrid.js?v=forever16';
-import { renderBossLoot } from './views/bossLoot.js?v=forever16';
-import { renderChangelog } from './views/changelog.js?v=forever16';
-import { renderConsumables } from './views/consumables.js?v=forever16';
-import { renderGuildRoster } from './views/guildRoster.js?v=forever16';
-import { renderOverrideStudio } from './views/overrideStudio.js?v=forever16';
+} from './state.js?v=forever17';
+import { renderBisGrid } from './views/bisGrid.js?v=forever17';
+import { renderBossLoot } from './views/bossLoot.js?v=forever17';
+import { renderChangelog } from './views/changelog.js?v=forever17';
+import { renderConsumables } from './views/consumables.js?v=forever17';
+import { renderGuildRoster } from './views/guildRoster.js?v=forever17';
+import { renderOverrideStudio } from './views/overrideStudio.js?v=forever17';
 
 const appEl = document.getElementById('app');
 const viewRoot = document.getElementById('viewRoot');
@@ -98,7 +98,7 @@ function openItemDrawer(specId, presetId, slot, altIdx = null) {
     <img class="item-icon" style="width:36px;height:36px;" src="${iconUrl(it.icon)}" alt="" onerror="this.src='https://wow.zamimg.com/images/wow/icons/medium/inv_misc_questionmark.jpg'" />
     <div>
       <div id="drawerTitle" class="item-name ${qualityClass(it.quality)}" style="font-size:15px;">${escapeHtml(it.name)}</div>
-      <div style="font-size:11.5px;color:var(--text-2);">${escapeHtml(SLOT_LABELS[slot])}${isAlt ? ` · Pre-Raid Alt #${altIdx + 1}` : ''} ${it.ilvl ? `· iLvl ${it.ilvl}` : ''} · ${it.id ? `Item #${it.id}` : 'Custom'}</div>
+      <div style="font-size:11.5px;color:var(--text-2);">${escapeHtml(SLOT_LABELS[slot])}${isAlt ? ` · ${preset?.phase === 'Phase 1' ? 'Ranked Alt' : 'Pre-Raid Alt'} #${altIdx + 1}` : ''} ${it.ilvl ? `· iLvl ${it.ilvl}` : ''} · ${it.id ? `Item #${it.id}` : 'Custom'}</div>
     </div>
   `;
 
@@ -112,7 +112,7 @@ function openItemDrawer(specId, presetId, slot, altIdx = null) {
       ${!isAlt && sl.lootPrio ? `<div class="kv-key">Loot Prio</div><div><span class="tag tag-upgrade">${escapeHtml(sl.lootPrio)}</span></div>` : ''}
       ${!isAlt && sl.note ? `<div class="kv-key">Guild Note</div><div>${escapeHtml(sl.note)}</div>` : ''}
       <div class="kv-key">Origin</div>
-      <div><span class="tag ${it.origin === 'custom' ? 'tag-custom' : it.origin === 'wowhead' ? 'tag-wowhead' : 'tag-wowsims'}">${isAlt ? escapeHtml(it.badge || 'Pre-Raid Alt') : (it.origin === 'custom' ? 'Guild Override' : it.origin === 'wowhead' ? 'Wowhead Forever' : 'WoWSims Preset')}</span></div>
+      <div><span class="tag ${it.origin === 'custom' ? 'tag-custom' : it.origin === 'wowhead' ? 'tag-wowhead' : it.origin === 'sixtysim' ? 'tag-sixtysim' : it.origin === 'xnwlk' ? 'tag-xnwlk' : 'tag-wowsims'}">${isAlt ? escapeHtml(it.badge || 'Ranked Alt') : (it.origin === 'custom' ? 'Guild Override' : it.origin === 'wowhead' ? 'Wowhead Forever' : it.origin === 'sixtysim' ? 'SixtySim P1 BiS' : it.origin === 'xnwlk' ? 'XnWLK Warlock BiS' : 'WoWSims Preset')}</span></div>
     </div>
 
     ${itemScore?.known ? `
@@ -148,7 +148,7 @@ function openItemDrawer(specId, presetId, slot, altIdx = null) {
 
     ${!isAlt && sl.alts?.length ? `
       <div>
-        <div style="font-size:11px;font-weight:700;color:var(--text-2);text-transform:uppercase;margin-bottom:6px;">Pre-Raid Alternatives</div>
+        <div style="font-size:11px;font-weight:700;color:var(--text-2);text-transform:uppercase;margin-bottom:6px;">${preset?.phase === 'Phase 1' ? 'Ranked Alternatives' : 'Pre-Raid Alternatives'}</div>
         <div class="alts-stack">
           ${sl.alts.map((alt, i) => `
             <div class="alt-row" data-drawer-alt="${i}">
@@ -167,7 +167,7 @@ function openItemDrawer(specId, presetId, slot, altIdx = null) {
     <div>
       <div style="font-size:11px;font-weight:700;color:var(--text-2);text-transform:uppercase;margin-bottom:6px;">BiS For (${alsoWantedBy.length} preset${alsoWantedBy.length === 1 ? '' : 's'})</div>
       <div style="display:flex;flex-wrap:wrap;gap:4px;">
-        ${alsoWantedBy.length ? alsoWantedBy.map((lbl) => `<span class="spec-chip">${escapeHtml(lbl)}</span>`).join('') : '<span style="color:var(--text-2);font-size:12px;">Pre-Raid alternative / runner-up option.</span>'}
+        ${alsoWantedBy.length ? alsoWantedBy.map((lbl) => `<span class="spec-chip">${escapeHtml(lbl)}</span>`).join('') : '<span style="color:var(--text-2);font-size:12px;">Ranked alternative / runner-up option.</span>'}
       </div>
     </div>
 

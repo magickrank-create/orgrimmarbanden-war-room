@@ -545,7 +545,10 @@ function Is-AllianceOnlyItem($item) {
     }
     if ($hasAlliSrc -and -not $hasHordeSrc -and -not $hasNeutralSrc) { return $true }
     $nm = [string]$item['name']
-    if ($isPvp -and $nm -match "^(Premier\s+)?(Grand Marshal|Field Marshal|Marshal|Lieutenant Commander|Knight-Captain|Knight-Lieutenant|Knight-Champion|Knight|Sergeant Major|Master Sergeant|Corporal|Private|Highlander|Stormpike|Silverwing|Sentinel|Caretaker|Protector)'?s\b|\bInsignia of the Alliance\b") {
+    if ($nm -match "^(Premier\s+)?(Grand Marshal|Field Marshal|Marshal|Lieutenant Commander|Knight-Captain|Knight-Lieutenant|Knight-Champion|Sergeant Major|Master Sergeant|Highlander|Stormpike|Silverwing|Sentinel)'?s\b|\bInsignia of the Alliance\b") {
+        return $true
+    }
+    if ($isPvp -and $nm -match "^(Premier\s+)?(Knight|Corporal|Private|Caretaker|Protector)'?s\b") {
         return $true
     }
     return $false
@@ -2293,29 +2296,21 @@ foreach ($ck in $talentClasses) {
 }
 Write-Host ("      Loaded {0} classes / {1} talent nodes." -f $talentsByClass.Count, $totalTreeTalents)
 
-Write-Host '[4.5/5] Computing Pre-Raid Alt #1 & Alt #2 recommendations for every slot...'
+Write-Host '[4.5/5] Computing Phase-aware Ranked Alt #1 & Alt #2 recommendations...'
 
-function Score-RawItemForSpec($item, $weights, [bool]$includeDps) {
-    $score = 0.0
-    if ($item.ContainsKey('scalingOptions') -and $item['scalingOptions'].ContainsKey('0')) {
-        $s0 = $item['scalingOptions']['0']
-        if ($includeDps -and $s0.ContainsKey('unroundedDps') -and [double]$s0['unroundedDps'] -gt 0 -and $weights.ContainsKey('dps')) {
-            $score += [double]$s0['unroundedDps'] * [double]$weights['dps']
-        }
-        if ($s0.ContainsKey('stats') -and $s0['stats']) {
-            foreach ($k in $s0['stats'].Keys) {
-                $ks = [string]$k
-                if ($weights.ContainsKey($ks)) {
-                    $score += [double]$s0['stats'][$k] * [double]$weights[$ks]
-                }
-            }
-        }
-        if ($s0.ContainsKey('ilvl')) { $score += [double]$s0['ilvl'] * 0.15 }
-    }
-    if ($item.ContainsKey('itemEffects') -and $item['itemEffects'] -and $item['itemEffects'].Count -gt 0) {
-        $score += 18.0
-    }
-    return $score
+$CasterSpecs = @('druid/balance', 'mage/dps', 'priest/dps', 'shaman/elemental', 'warlock/dps')
+$HealerSpecs = @('druid/restoration', 'paladin/holy', 'priest/healer', 'shaman/restoration')
+$TankSpecs = @('druid/feralbear', 'paladin/protection', 'warrior/protection')
+$PhysPureSpecs = @('rogue/dps', 'warrior/dps', 'hunter/dps', 'druid/feralcat')
+$PhysHybridSpecs = @('paladin/retribution', 'shaman/enhancement')
+$PremierHwlRegex = "^Premier High Warlord's\b"
+
+function Get-SpecRoleBucket([string]$specId) {
+    if ($CasterSpecs -contains $specId) { return 'Caster' }
+    if ($HealerSpecs -contains $specId) { return 'Healer' }
+    if ($TankSpecs -contains $specId) { return 'Tank' }
+    if ($specId -eq 'hunter/dps') { return 'Hunter' }
+    return 'Melee'
 }
 
 function Is-RaidSourceItem($item) {
@@ -2335,75 +2330,385 @@ function Is-RaidSourceItem($item) {
     return ($hasRaid -and -not $hasNonRaid)
 }
 
+function Test-RaidOrHighPhase1Item($item) {
+    if (Is-RaidSourceItem $item) { return $true }
+    $ph = if ($item.ContainsKey('phase')) { [int]$item['phase'] } else { 1 }
+    $ilvl = Get-ItemIlvl $item
+    $q = if ($item.ContainsKey('quality')) { [int]$item['quality'] } else { 0 }
+    $hasSrc = ($item.ContainsKey('sources') -and $item['sources'] -and $item['sources'].Count -gt 0)
+    $noSrc = (-not $hasSrc)
+    $hasPvpOnly = $false
+    if ($hasSrc) {
+        $hasPvpOnly = $true
+        foreach ($src in $item['sources']) {
+            if (-not $src.ContainsKey('pvp')) { $hasPvpOnly = $false; break }
+        }
+    }
+    return ($ph -eq 1 -and $ilvl -ge 65 -and $q -ge 4 -and ($noSrc -or $hasPvpOnly))
+}
+
+function Get-StatVal($statsDict, [string]$k) {
+    if (-not $statsDict) { return 0.0 }
+    if ($statsDict.ContainsKey($k)) { return [double]$statsDict[$k] }
+    return 0.0
+}
+
+function Test-RoleFilter($cand, [string]$specId, [string]$slotKey) {
+    $s = $null
+    if ($cand.ContainsKey('scalingOptions') -and $cand['scalingOptions'].ContainsKey('0') -and $cand['scalingOptions']['0'].ContainsKey('stats')) {
+        $s = $cand['scalingOptions']['0']['stats']
+    }
+    $sp = (Get-StatVal $s '5') + (Get-StatVal $s '6') + (Get-StatVal $s '7') + (Get-StatVal $s '8') + (Get-StatVal $s '9') + (Get-StatVal $s '10') + (Get-StatVal $s '11')
+    $heal = Get-StatVal $s '4'
+    $s5 = Get-StatVal $s '5'
+    $s3 = Get-StatVal $s '3'
+    $s13 = Get-StatVal $s '13'
+    $s31 = Get-StatVal $s '31'
+    $hasHealOnly = ($heal -gt 0 -and $s5 -lt ($heal * 0.6))
+    $hasPhys = ((Get-StatVal $s '0') -gt 0 -or (Get-StatVal $s '1') -gt 0 -or (Get-StatVal $s '14') -gt 0 -or (Get-StatVal $s '15') -gt 0 -or (Get-StatVal $s '16') -gt 0 -or (Get-StatVal $s '20') -gt 0 -or (Get-StatVal $s '21') -gt 0 -or (Get-StatVal $s '37') -gt 0)
+    $hasTank = ((Get-StatVal $s '22') -gt 0 -or (Get-StatVal $s '23') -gt 0 -or (Get-StatVal $s '24') -gt 0 -or (Get-StatVal $s '25') -gt 0 -or (Get-StatVal $s '26') -gt 0)
+
+    if ($CasterSpecs -contains $specId) {
+        if (($hasPhys -and $sp -le 0) -or ($hasTank -and $sp -le 0) -or $hasHealOnly) { return $false }
+        if (($slotKey -eq 'main_hand' -or $slotKey -eq 'off_hand') -and $sp -le 0 -and $s3 -le 0) { return $false }
+    } elseif ($HealerSpecs -contains $specId) {
+        if (($hasPhys -or $hasTank) -and $heal -le 0) { return $false }
+        if ($heal -le 0 -and $s31 -le 0 -and $s13 -le 0 -and $s3 -le 0) { return $false }
+    } elseif ($PhysPureSpecs -contains $specId) {
+        if (($sp -gt 0 -or $heal -gt 0 -or $s31 -gt 0) -and -not $hasPhys) { return $false }
+        if ($hasTank -and -not $hasPhys) { return $false }
+    } elseif ($PhysHybridSpecs -contains $specId) {
+        if ($hasHealOnly) { return $false }
+        if ($hasTank -and -not $hasPhys) { return $false }
+        if (($heal -gt 0 -or $s31 -gt 0) -and -not $hasPhys -and $sp -le 0) { return $false }
+    } elseif ($TankSpecs -contains $specId) {
+        if ($hasHealOnly) { return $false }
+        if ($specId -ne 'paladin/protection' -and ($sp -gt 0 -or $heal -gt 0 -or $s31 -gt 0) -and -not $hasPhys -and -not $hasTank) { return $false }
+    }
+    return $true
+}
+
+function Score-ItemWithEp($cand, $epObj, [string]$slotKey, [bool]$isCasterOrHealer) {
+    $baseScore = 0.0
+    if ($cand.ContainsKey('scalingOptions') -and $cand['scalingOptions'].ContainsKey('0')) {
+        $s0 = $cand['scalingOptions']['0']
+        if ($s0.ContainsKey('stats') -and $s0['stats'] -and $epObj.stats) {
+            foreach ($k in $s0['stats'].Keys) {
+                $ks = [string]$k
+                if ($epObj.stats.Contains($ks)) {
+                    $w = [double]$epObj.stats[$ks]
+                    if ($w -ne 0) { $baseScore += [double]$s0['stats'][$k] * $w }
+                }
+            }
+        }
+        if (-not $isCasterOrHealer -and $s0.ContainsKey('unroundedDps') -and [double]$s0['unroundedDps'] -gt 0 -and $epObj.pseudo) {
+            $pw = 0.0
+            if ($slotKey -eq 'main_hand' -and $epObj.pseudo.Contains('mhDps')) { $pw = [double]$epObj.pseudo['mhDps'] }
+            elseif ($slotKey -eq 'off_hand' -and $epObj.pseudo.Contains('ohDps')) { $pw = [double]$epObj.pseudo['ohDps'] }
+            elseif ($slotKey -eq 'ranged' -and $epObj.pseudo.Contains('rangedDps')) { $pw = [double]$epObj.pseudo['rangedDps'] }
+            if ($pw -ne 0) { $baseScore += [double]$s0['unroundedDps'] * $pw }
+        }
+    }
+    $ilvl = Get-ItemIlvl $cand
+    return @{ baseScore = $baseScore; score = ($baseScore + ($ilvl * 0.01)) }
+}
+
+function Test-WeaponCompat($candRaw, [string]$specId, [string]$slotKey, [int]$bisHand, [int]$bisWepType, [int]$bisRangedType, $elig) {
+    if (-not $candRaw) { return $true }
+    if ($slotKey -eq 'main_hand') {
+        $ht = if ($candRaw.ContainsKey('handType')) { [int]$candRaw['handType'] } else { 0 }
+        $wt = if ($candRaw.ContainsKey('weaponType')) { [int]$candRaw['weaponType'] } else { 0 }
+        if ($bisHand -eq 4 -and $ht -ne 4) { return $false }
+        if (($bisHand -eq 1 -or $bisHand -eq 2) -and $ht -notin @(1, 2)) { return $false }
+        if ($wt -gt 0 -and ($elig.weapons -notcontains $wt)) { return $false }
+        if ($specId -eq 'rogue/dps') {
+            if ($bisWepType -eq 2 -and $wt -ne 2) { return $false }
+            if ($bisWepType -gt 0 -and $bisWepType -ne 2 -and $wt -eq 2) { return $false }
+        }
+    } elseif ($slotKey -eq 'off_hand') {
+        $ht = if ($candRaw.ContainsKey('handType')) { [int]$candRaw['handType'] } else { 0 }
+        $wt = if ($candRaw.ContainsKey('weaponType')) { [int]$candRaw['weaponType'] } else { 0 }
+        if ($bisWepType -eq 7) {
+            if ($wt -ne 7) { return $false }
+        } elseif ($bisWepType -eq 5) {
+            if ($wt -ne 5) { return $false }
+        } else {
+            if ($ht -notin @(2, 3)) { return $false }
+            if ($wt -gt 0 -and ($elig.weapons -notcontains $wt)) { return $false }
+        }
+    } elseif ($slotKey -eq 'ranged') {
+        $rwt = if ($candRaw.ContainsKey('rangedWeaponType')) { [int]$candRaw['rangedWeaponType'] } else { 0 }
+        if ($bisRangedType -in @(6, 7, 8)) {
+            if ($rwt -ne $bisRangedType) { return $false }
+        } elseif ($rwt -gt 0 -and ($elig.ranged -notcontains $rwt)) {
+            return $false
+        }
+    }
+    return $true
+}
+
 $PairedSlot = @{
     'finger1' = 'finger2'; 'finger2' = 'finger1'
     'trinket1' = 'trinket2'; 'trinket2' = 'trinket1'
     'main_hand' = 'off_hand'; 'off_hand' = 'main_hand'
 }
 
+# Pre-build sim-proven trinket pool by role bucket and phase bucket
+$trinketPool = @{}
+foreach ($sp in $specsOut) {
+    $rb = Get-SpecRoleBucket $sp.id
+    if (-not $trinketPool.ContainsKey($rb)) {
+        $trinketPool[$rb] = @{ 'Phase 1' = @{}; 'Pre-Raid' = @{} }
+    }
+    foreach ($pr in $sp.presets) {
+        $pb = if ($pr.phase -eq 'Phase 1') { 'Phase 1' } else { 'Pre-Raid' }
+        foreach ($tk in @('trinket1', 'trinket2')) {
+            if (-not $pr.slots.Contains($tk) -or -not $pr.slots[$tk] -or -not $pr.slots[$tk].item) { continue }
+            $it = $pr.slots[$tk].item
+            if (-not $it.id) { continue }
+            $tid = [int]$it.id
+            if (-not $itemsById.ContainsKey($tid)) { continue }
+            $raw = $itemsById[$tid]
+            if (Is-AllianceOnlyItem $raw) { continue }
+            $key = ([string]$it.name).ToLowerInvariant()
+            if ($trinketPool[$rb][$pb].ContainsKey($key)) {
+                $trinketPool[$rb][$pb][$key]['count'] = [int]$trinketPool[$rb][$pb][$key]['count'] + 1
+            } else {
+                $trinketPool[$rb][$pb][$key] = @{
+                    id    = $tid
+                    item  = $it
+                    raw   = $raw
+                    count = 1
+                    ilvl  = (Get-ItemIlvl $raw)
+                }
+            }
+        }
+    }
+}
+$sortedTrinketPool = @{}
+foreach ($rb in $trinketPool.Keys) {
+    $sortedTrinketPool[$rb] = @{}
+    foreach ($pb in @('Phase 1', 'Pre-Raid')) {
+        $arr = @($trinketPool[$rb][$pb].Values | Sort-Object @{ Expression = { [int]$_['count'] }; Descending = $true }, @{ Expression = { [int]$_['ilvl'] }; Descending = $true })
+        $sortedTrinketPool[$rb][$pb] = $arr
+    }
+}
+
 foreach ($sp in $specsOut) {
     $elig = if ($SpecEligibility.ContainsKey($sp.id)) { $SpecEligibility[$sp.id] } else { $null }
     if (-not $elig) { continue }
+    $roleBucket = Get-SpecRoleBucket $sp.id
+    $isCasterOrHealer = ($CasterSpecs -contains $sp.id) -or ($HealerSpecs -contains $sp.id)
+    $epList = if ($sp.epWeights) { @($sp.epWeights) } else { @() }
+
     foreach ($pr in $sp.presets) {
         $isPreRaid = ($pr.phase -ne 'Phase 1')
+        $phaseBucket = if ($isPreRaid) { 'Pre-Raid' } else { 'Phase 1' }
+        $epObj = $null
+        if ($pr.Contains('epPresetName') -and $pr.epPresetName -and $epList.Count -gt 0) {
+            foreach ($candEp in $epList) {
+                if ($candEp.name -eq $pr.epPresetName) { $epObj = $candEp; break }
+            }
+        }
+        if (-not $epObj -and $epList.Count -gt 0) { $epObj = $epList[0] }
+        if (-not $epObj) {
+            $fallbackStats = [ordered]@{}
+            foreach ($fk in $elig.weights.Keys) { $fallbackStats[[string]$fk] = [double]$elig.weights[$fk] }
+            $epObj = [ordered]@{ stats = $fallbackStats; pseudo = [ordered]@{} }
+        }
+
+        $samePhaseSibs = @($sp.presets | Where-Object { $_.id -ne $pr.id -and $_.phase -eq $pr.phase })
+        $preRaidSibs = @($sp.presets | Where-Object { $_.id -ne $pr.id -and $_.phase -ne 'Phase 1' })
+
         foreach ($slotKey in @($pr.slots.Keys)) {
             $sl = $pr.slots[$slotKey]
             if (-not $sl -or -not $sl.item) { continue }
             $bisItem = $sl.item
-            $bisRaw = if ($bisItem.id -and $itemsById.ContainsKey([int]$bisItem.id)) { $itemsById[[int]$bisItem.id] } else { $null }
+            $bisRaw = if ($bisItem.Contains('id') -and $bisItem.id -and $itemsById.ContainsKey([int]$bisItem.id)) { $itemsById[[int]$bisItem.id] } else { $null }
+            $bisHand = if ($bisRaw -and $bisRaw.ContainsKey('handType')) { [int]$bisRaw['handType'] } else { 0 }
+            $bisWepType = if ($bisRaw -and $bisRaw.ContainsKey('weaponType')) { [int]$bisRaw['weaponType'] } else { 0 }
+            $bisRangedType = if ($bisRaw -and $bisRaw.ContainsKey('rangedWeaponType')) { [int]$bisRaw['rangedWeaponType'] } else { 0 }
 
             $altsList = New-Object System.Collections.ArrayList
             $seenIds = New-Object System.Collections.Generic.HashSet[string]
-            [void]$seenIds.Add([string]$bisItem.name.ToLowerInvariant())
+            [void]$seenIds.Add(([string]$bisItem.name).ToLowerInvariant())
             if ($PairedSlot.ContainsKey($slotKey) -and $pr.slots.Contains($PairedSlot[$slotKey]) -and $pr.slots[$PairedSlot[$slotKey]].item) {
-                [void]$seenIds.Add([string]$pr.slots[$PairedSlot[$slotKey]].item.name.ToLowerInvariant())
+                [void]$seenIds.Add(([string]$pr.slots[$PairedSlot[$slotKey]].item.name).ToLowerInvariant())
             }
-            if ($sl.alts) {
+            $hwlState = @{ count = 0 }
+            if ($sl.Contains('alts') -and $sl.alts) {
                 foreach ($ca in $sl.alts) {
                     [void]$altsList.Add($ca)
-                    [void]$seenIds.Add([string]$ca.name.ToLowerInvariant())
+                    [void]$seenIds.Add(([string]$ca.name).ToLowerInvariant())
+                    if ([string]$ca.name -match $PremierHwlRegex) { $hwlState.count += 1 }
                 }
             }
 
-            # Priority 2: Sibling preset items for this same spec
             $wantAlts = if ($sl.Contains('needsHordeSwap') -and $sl['needsHordeSwap']) { 3 } else { 2 }
-            if ($altsList.Count -lt $wantAlts) {
-                $siblings = @($sp.presets | Where-Object { $_.id -ne $pr.id } | Sort-Object { if ($_.phase -eq $pr.phase) { 0 } elseif ($_.phase -match 'Pre-Raid') { 1 } else { 2 } })
-                foreach ($sib in $siblings) {
-                    if ($altsList.Count -ge $wantAlts) { break }
-                    if ($sib.slots.Contains($slotKey) -and $sib.slots[$slotKey].item) {
-                        $cand = $sib.slots[$slotKey].item
-                        if ($cand.id -and $itemsById.ContainsKey([int]$cand.id) -and (Is-AllianceOnlyItem $itemsById[[int]$cand.id])) { continue }
-                        if ($sib.slots[$slotKey].Contains('needsHordeSwap') -and $sib.slots[$slotKey]['needsHordeSwap']) { continue }
-                        if ($isPreRaid -and $cand.sourceType -eq 'Raid') { continue }
-                        if ($slotKey -eq 'main_hand' -and $bisRaw -and $cand.id -and $itemsById.ContainsKey([int]$cand.id)) {
-                            $candRaw = $itemsById[[int]$cand.id]
-                            $bh = if ($bisRaw.ContainsKey('handType')) { [int]$bisRaw['handType'] } else { 0 }
-                            $ch = if ($candRaw.ContainsKey('handType')) { [int]$candRaw['handType'] } else { 0 }
-                            if (($bh -eq 4 -and $ch -ne 4) -or ($bh -in @(1,2) -and $ch -eq 4)) { continue }
-                        }
-                        $cn = $cand.name.ToLowerInvariant()
-                        if (-not $seenIds.Contains($cn)) {
-                            $copy = [ordered]@{}
-                            foreach ($ck in $cand.Keys) { $copy[$ck] = $cand[$ck] }
-                            $copy['badge'] = 'Sim Alt'
-                            [void]$altsList.Add($copy)
-                            [void]$seenIds.Add($cn)
+            $bisIsPremierHwl = ([string]$bisItem.name -match $PremierHwlRegex)
+
+            # Helper via dot-compatible inline closure logic using hashtable state
+            $tryPush = {
+                param($candFmt, [string]$badge)
+                if ($altsList.Count -ge $wantAlts) { return $false }
+                if (-not $candFmt -or -not $candFmt.name) { return $false }
+                $cn = ([string]$candFmt.name).ToLowerInvariant()
+                if ($seenIds.Contains($cn)) { return $false }
+                if ($candFmt.Contains('id') -and $candFmt.id -and $itemsById.ContainsKey([int]$candFmt.id) -and (Is-AllianceOnlyItem $itemsById[[int]$candFmt.id])) { return $false }
+                if ($isPreRaid -and $candFmt.Contains('sourceType') -and $candFmt.sourceType -eq 'Raid') { return $false }
+                if ([string]$candFmt.name -match $PremierHwlRegex) {
+                    if ($bisIsPremierHwl -or $hwlState.count -ge 1) { return $false }
+                    $hwlState.count += 1
+                }
+                $copy = [ordered]@{}
+                foreach ($ck in $candFmt.Keys) { $copy[$ck] = $candFmt[$ck] }
+                $copy['badge'] = $badge
+                [void]$altsList.Add($copy)
+                [void]$seenIds.Add($cn)
+                return $true
+            }
+
+            if ($slotKey -eq 'trinket1' -or $slotKey -eq 'trinket2') {
+                $tKeys = if ($slotKey -eq 'trinket1') { @('trinket1', 'trinket2') } else { @('trinket2', 'trinket1') }
+                # 1) Same-spec, same-phase sibling presets (both trinket slots)
+                foreach ($sib in $samePhaseSibs) {
+                    foreach ($tk in $tKeys) {
+                        if ($altsList.Count -ge $wantAlts) { break }
+                        if ($sib.slots.Contains($tk) -and $sib.slots[$tk].item) {
+                            if ($sib.slots[$tk].Contains('needsHordeSwap') -and $sib.slots[$tk]['needsHordeSwap']) { continue }
+                            [void](& $tryPush $sib.slots[$tk].item 'Sim Alt')
                         }
                     }
                 }
-            }
+                # 2) Same-role, same-phase sim-proven trinket pool
+                if ($altsList.Count -lt $wantAlts -and $sortedTrinketPool.ContainsKey($roleBucket)) {
+                    foreach ($entry in $sortedTrinketPool[$roleBucket][$phaseBucket]) {
+                        if ($altsList.Count -ge $wantAlts) { break }
+                        $eraw = $entry['raw']
+                        if ($eraw.ContainsKey('classAllowlist') -and $eraw['classAllowlist'] -and $eraw['classAllowlist'].Count -gt 0) {
+                            if ($eraw['classAllowlist'] -notcontains $elig.classId) { continue }
+                        }
+                        if ($isPreRaid -and (Test-RaidOrHighPhase1Item $eraw)) { continue }
+                        $tBadge = if ($isPreRaid) { 'Sim Alt' } else { 'Phase 1 Alt' }
+                        [void](& $tryPush $entry['item'] $tBadge)
+                    }
+                }
+                # 3) Same-spec Pre-Raid sibling presets (both trinket slots)
+                if ($altsList.Count -lt $wantAlts) {
+                    foreach ($sib in $preRaidSibs) {
+                        foreach ($tk in $tKeys) {
+                            if ($altsList.Count -ge $wantAlts) { break }
+                            if ($sib.slots.Contains($tk) -and $sib.slots[$tk].item) {
+                                if ($sib.slots[$tk].Contains('needsHordeSwap') -and $sib.slots[$tk]['needsHordeSwap']) { continue }
+                                [void](& $tryPush $sib.slots[$tk].item 'Pre-Raid Alt')
+                            }
+                        }
+                    }
+                }
+                # 4) Same-role Pre-Raid sim-proven trinket pool
+                if (-not $isPreRaid -and $altsList.Count -lt $wantAlts -and $sortedTrinketPool.ContainsKey($roleBucket)) {
+                    foreach ($entry in $sortedTrinketPool[$roleBucket]['Pre-Raid']) {
+                        if ($altsList.Count -ge $wantAlts) { break }
+                        $eraw = $entry['raw']
+                        if ($eraw.ContainsKey('classAllowlist') -and $eraw['classAllowlist'] -and $eraw['classAllowlist'].Count -gt 0) {
+                            if ($eraw['classAllowlist'] -notcontains $elig.classId) { continue }
+                        }
+                        [void](& $tryPush $entry['item'] 'Pre-Raid Alt')
+                    }
+                }
+                # 5) Fallback: EP-scored trinkets
+                if ($altsList.Count -lt $wantAlts -and $SlotItemTypeMap.ContainsKey($slotKey)) {
+                    $pool = if ($itemsByType.ContainsKey(12)) { $itemsByType[12] } else { @() }
+                    $scored = New-Object System.Collections.ArrayList
+                    foreach ($cand in $pool) {
+                        $cNameLow = ([string]$cand['name']).ToLowerInvariant()
+                        if ($seenIds.Contains($cNameLow)) { continue }
+                        if (Is-AllianceOnlyItem $cand) { continue }
+                        $cPhase = if ($cand.ContainsKey('phase')) { [int]$cand['phase'] } else { 1 }
+                        if ($cPhase -gt 1) { continue }
+                        $cQual = if ($cand.ContainsKey('quality')) { [int]$cand['quality'] } else { 1 }
+                        if ($cQual -lt 3) { continue }
+                        $cIlvl = Get-ItemIlvl $cand
+                        $cReqLvl = if ($cand.ContainsKey('reqLvl')) { [int]$cand['reqLvl'] } else { 0 }
+                        if ($cIlvl -lt 48 -and $cReqLvl -lt 45) { continue }
+                        if ($cand.ContainsKey('classAllowlist') -and $cand['classAllowlist'] -and $cand['classAllowlist'].Count -gt 0) {
+                            if ($cand['classAllowlist'] -notcontains $elig.classId) { continue }
+                        }
+                        if ($isPreRaid -and (Test-RaidOrHighPhase1Item $cand)) { continue }
+                        if (-not (Test-RoleFilter $cand $sp.id $slotKey)) { continue }
+                        $scObj = Score-ItemWithEp $cand $epObj $slotKey $isCasterOrHealer
+                        if ($scObj.baseScore -le 0) { continue }
+                        [void]$scored.Add(@{ item = $cand; score = $scObj.score })
+                    }
+                    $top = @($scored | Sort-Object { [double]$_.score } -Descending | Select-Object -First 12)
+                    foreach ($pick in $top) {
+                        if ($altsList.Count -ge $wantAlts) { break }
+                        $fmt = Format-ResolvedItem $pick.item $null 'wowsims'
+                        $bLbl = if ($fmt.sourceType -eq 'Raid') { 'Raid Alt' } else { 'EP Alt' }
+                        [void](& $tryPush $fmt $bLbl)
+                    }
+                }
+            } elseif ($slotKey -eq 'ranged' -and $bisRangedType -in @(6, 7, 8)) {
+                # Class relics (Idol / Libram / Totem)
+                foreach ($sib in $samePhaseSibs) {
+                    if ($altsList.Count -ge $wantAlts) { break }
+                    if ($sib.slots.Contains($slotKey) -and $sib.slots[$slotKey].item) {
+                        if ($sib.slots[$slotKey].Contains('needsHordeSwap') -and $sib.slots[$slotKey]['needsHordeSwap']) { continue }
+                        [void](& $tryPush $sib.slots[$slotKey].item 'Sim Alt')
+                    }
+                }
+                if ($altsList.Count -lt $wantAlts) {
+                    foreach ($sib in $preRaidSibs) {
+                        if ($altsList.Count -ge $wantAlts) { break }
+                        if ($sib.slots.Contains($slotKey) -and $sib.slots[$slotKey].item) {
+                            if ($sib.slots[$slotKey].Contains('needsHordeSwap') -and $sib.slots[$slotKey]['needsHordeSwap']) { continue }
+                            [void](& $tryPush $sib.slots[$slotKey].item 'Pre-Raid Alt')
+                        }
+                    }
+                }
+                if ($altsList.Count -lt $wantAlts) {
+                    $pool = if ($itemsByType.ContainsKey(14)) { $itemsByType[14] } else { @() }
+                    $relics = @($pool | Where-Object {
+                        $cNameLow = ([string]$_['name']).ToLowerInvariant()
+                        if ($seenIds.Contains($cNameLow)) { return $false }
+                        if (Is-AllianceOnlyItem $_) { return $false }
+                        $cPhase = if ($_.ContainsKey('phase')) { [int]$_['phase'] } else { 1 }
+                        if ($cPhase -gt 1) { return $false }
+                        $cQual = if ($_.ContainsKey('quality')) { [int]$_['quality'] } else { 1 }
+                        if ($cQual -lt 3) { return $false }
+                        if ($_.ContainsKey('classAllowlist') -and $_['classAllowlist'] -and $_['classAllowlist'].Count -gt 0) {
+                            if ($_['classAllowlist'] -notcontains $elig.classId) { return $false }
+                        }
+                        $rwt = if ($_.ContainsKey('rangedWeaponType')) { [int]$_['rangedWeaponType'] } else { 0 }
+                        if ($rwt -ne $bisRangedType) { return $false }
+                        if ($isPreRaid -and (Test-RaidOrHighPhase1Item $_)) { return $false }
+                        return $true
+                    } | Sort-Object { Get-ItemIlvl $_ } -Descending)
+                    foreach ($cand in $relics) {
+                        if ($altsList.Count -ge $wantAlts) { break }
+                        $fmt = Format-ResolvedItem $cand $null 'wowsims'
+                        $rBadge = if ($isPreRaid) { 'Pre-Raid Alt' } else { 'Phase 1 Alt' }
+                        [void](& $tryPush $fmt $rBadge)
+                    }
+                }
+            } elseif ($altsList.Count -lt $wantAlts -and $SlotItemTypeMap.ContainsKey($slotKey)) {
+                # Regular gear, weapons, shields, off-hands, non-relic ranged
+                $samePhaseSibNames = New-Object System.Collections.Generic.HashSet[string]
+                foreach ($sib in $samePhaseSibs) {
+                    if (-not $sib.slots.Contains($slotKey) -or -not $sib.slots[$slotKey].item) { continue }
+                    if ($sib.slots[$slotKey].Contains('needsHordeSwap') -and $sib.slots[$slotKey]['needsHordeSwap']) { continue }
+                    $sibIt = $sib.slots[$slotKey].item
+                    $sibRaw = if ($sibIt.Contains('id') -and $sibIt.id -and $itemsById.ContainsKey([int]$sibIt.id)) { $itemsById[[int]$sibIt.id] } else { $null }
+                    if (Is-AllianceOnlyItem $sibRaw) { continue }
+                    if (-not (Test-WeaponCompat $sibRaw $sp.id $slotKey $bisHand $bisWepType $bisRangedType $elig)) { continue }
+                    [void]$samePhaseSibNames.Add(([string]$sibIt.name).ToLowerInvariant())
+                }
 
-            # Priority 3: Score eligible Pre-Raid items from db.json
-            if ($altsList.Count -lt $wantAlts -and $SlotItemTypeMap.ContainsKey($slotKey)) {
                 $targetType = $SlotItemTypeMap[$slotKey]
                 $pool = if ($itemsByType.ContainsKey($targetType)) { $itemsByType[$targetType] } else { @() }
-                $bisHand = if ($bisRaw -and $bisRaw.ContainsKey('handType')) { [int]$bisRaw['handType'] } else { 0 }
-                $bisWepType = if ($bisRaw -and $bisRaw.ContainsKey('weaponType')) { [int]$bisRaw['weaponType'] } else { 0 }
-                $bisRangedType = if ($bisRaw -and $bisRaw.ContainsKey('rangedWeaponType')) { [int]$bisRaw['rangedWeaponType'] } else { 0 }
-                $includeDps = ($slotKey -eq 'main_hand' -or $slotKey -eq 'off_hand' -or ($slotKey -eq 'ranged' -and $sp.id -eq 'hunter/dps'))
-
                 $scored = New-Object System.Collections.ArrayList
+                $isShield = ($slotKey -eq 'off_hand' -and $bisWepType -eq 7)
+
                 foreach ($cand in $pool) {
                     $cNameLow = ([string]$cand['name']).ToLowerInvariant()
                     if ($seenIds.Contains($cNameLow)) { continue }
@@ -2422,52 +2727,39 @@ foreach ($sp in $specsOut) {
                         $at = if ($cand.ContainsKey('armorType')) { [int]$cand['armorType'] } else { 0 }
                         if ($at -gt 0 -and ($elig.armor -notcontains $at)) { continue }
                     }
-                    if ($slotKey -eq 'main_hand') {
-                        $ht = if ($cand.ContainsKey('handType')) { [int]$cand['handType'] } else { 0 }
-                        $wt = if ($cand.ContainsKey('weaponType')) { [int]$cand['weaponType'] } else { 0 }
-                        if ($bisHand -eq 4) {
-                            if ($ht -ne 4) { continue }
-                        } elseif ($bisHand -in @(1,2)) {
-                            if ($ht -notin @(1,2)) { continue }
-                        }
-                        if ($wt -gt 0 -and ($elig.weapons -notcontains $wt)) { continue }
-                    } elseif ($slotKey -eq 'off_hand') {
-                        $ht = if ($cand.ContainsKey('handType')) { [int]$cand['handType'] } else { 0 }
-                        $wt = if ($cand.ContainsKey('weaponType')) { [int]$cand['weaponType'] } else { 0 }
-                        if ($bisWepType -eq 7) {
-                            if ($wt -ne 7) { continue }
-                        } elseif ($bisWepType -eq 5) {
-                            if ($wt -ne 5) { continue }
-                        } else {
-                            if ($ht -notin @(2,3)) { continue }
-                            if ($wt -gt 0 -and ($elig.weapons -notcontains $wt)) { continue }
-                        }
-                    } elseif ($slotKey -eq 'ranged') {
-                        $rwt = if ($cand.ContainsKey('rangedWeaponType')) { [int]$cand['rangedWeaponType'] } else { 0 }
-                        if ($bisRangedType -in @(6,7,8)) {
-                            if ($rwt -ne $bisRangedType) { continue }
-                        } elseif ($rwt -gt 0 -and ($elig.ranged -notcontains $rwt)) {
-                            continue
-                        }
-                    }
-                    if (Is-RaidSourceItem $cand) { continue }
-                    $sc = Score-RawItemForSpec $cand $elig.weights $includeDps
-                    if ($sc -le 0 -and $targetType -ne 14 -and $bisWepType -ne 7) { continue }
-                    [void]$scored.Add(@{ item = $cand; score = $sc })
+                    if (-not (Test-WeaponCompat $cand $sp.id $slotKey $bisHand $bisWepType $bisRangedType $elig)) { continue }
+                    if ($isPreRaid -and (Test-RaidOrHighPhase1Item $cand)) { continue }
+                    if (-not (Test-RoleFilter $cand $sp.id $slotKey)) { continue }
+                    $scObj = Score-ItemWithEp $cand $epObj $slotKey $isCasterOrHealer
+                    if ($scObj.baseScore -le 0 -and -not $isShield) { continue }
+                    $isSib = $samePhaseSibNames.Contains($cNameLow)
+                    $finalScore = [double]$scObj.score + $(if ($isSib) { 0.001 } else { 0.0 })
+                    [void]$scored.Add(@{ item = $cand; score = $finalScore; isSib = $isSib })
                 }
 
-                $top = @($scored | Sort-Object { $_.score } -Descending | Select-Object -First 6)
+                $top = @($scored | Sort-Object { [double]$_.score } -Descending | Select-Object -First 18)
                 foreach ($pick in $top) {
                     if ($altsList.Count -ge $wantAlts) { break }
                     $fmt = Format-ResolvedItem $pick.item $null 'wowsims'
-                    if ($isPreRaid -and $fmt.sourceType -eq 'Raid') { continue }
-                    $cn = $fmt.name.ToLowerInvariant()
-                    if ($seenIds.Contains($cn)) { continue }
-                    $fmt['badge'] = 'EP Alt'
-                    [void]$altsList.Add($fmt)
-                    [void]$seenIds.Add($cn)
+                    $bLbl = if ($pick.isSib) { 'Sim Alt' } elseif ($fmt.sourceType -eq 'Raid') { 'Raid Alt' } else { 'EP Alt' }
+                    [void](& $tryPush $fmt $bLbl)
+                }
+
+                # Edge-case fallback: sibling presets if EP pool didn't fill wantAlts
+                if ($altsList.Count -lt $wantAlts) {
+                    foreach ($sib in @($samePhaseSibs + $preRaidSibs)) {
+                        if ($altsList.Count -ge $wantAlts) { break }
+                        if (-not $sib.slots.Contains($slotKey) -or -not $sib.slots[$slotKey].item) { continue }
+                        if ($sib.slots[$slotKey].Contains('needsHordeSwap') -and $sib.slots[$slotKey]['needsHordeSwap']) { continue }
+                        $sibIt = $sib.slots[$slotKey].item
+                        $sibRaw = if ($sibIt.Contains('id') -and $sibIt.id -and $itemsById.ContainsKey([int]$sibIt.id)) { $itemsById[[int]$sibIt.id] } else { $null }
+                        if (-not (Test-WeaponCompat $sibRaw $sp.id $slotKey $bisHand $bisWepType $bisRangedType $elig)) { continue }
+                        $fbBadge = if ($sib.phase -eq $pr.phase) { 'Sim Alt' } else { 'Pre-Raid Alt' }
+                        [void](& $tryPush $sibIt $fbBadge)
+                    }
                 }
             }
+
             if ($sl.Contains('needsHordeSwap') -and $sl['needsHordeSwap']) {
                 $sl.Remove('needsHordeSwap')
                 if ($altsList.Count -gt 0) {

@@ -1,5 +1,5 @@
-import { SLOT_LABELS, SLOT_ORDER, escapeHtml } from '../constants.js?v=forever16';
-import { notify, saveGhConfig, saveLocalOverrides, saveRosterOverrides, state } from '../state.js?v=forever16';
+import { SLOT_LABELS, SLOT_ORDER, escapeHtml } from '../constants.js?v=forever17';
+import { notify, saveGhConfig, saveLocalOverrides, saveRosterOverrides, state } from '../state.js?v=forever17';
 
 let studioSpecId = '';
 let studioPresetName = '';

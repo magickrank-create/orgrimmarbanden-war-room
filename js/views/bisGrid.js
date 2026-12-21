@@ -12,7 +12,7 @@ import {
   wowheadSpellDataAttr,
   wowheadSpellUrl,
   wowheadUrl,
-} from '../constants.js?v=forever16';
+} from '../constants.js?v=forever17';
 import {
   encodeShareHash,
   evaluateRaiderAgainstPreset,
@@ -22,7 +22,7 @@ import {
   saveSelectedChar,
   state,
   toggleOwnedSlot,
-} from '../state.js?v=forever16';
+} from '../state.js?v=forever17';
 import {
   STAT_LABELS,
   compareItems,
@@ -34,8 +34,8 @@ import {
   resetCustomEpWeights,
   scoreEnchant,
   setCustomEpWeight,
-} from '../statWeights.js?v=forever16';
-import { renderTalentViewer } from './talentViewer.js?v=forever16';
+} from '../statWeights.js?v=forever17';
+import { renderTalentViewer } from './talentViewer.js?v=forever17';
 
 function getRecentChangedMap() {
   const map = new Map();
@@ -84,7 +84,7 @@ function renderAltsCell(alts, specId, presetId, slot, targetItem = null, activeW
             <img class="item-icon item-icon-sm" src="${iconUrl(alt.icon)}" alt="" loading="lazy" onerror="this.src='https://wow.zamimg.com/images/wow/icons/medium/inv_misc_questionmark.jpg'" />
             <div style="min-width:0;flex:1;">
               <a class="item-name ${qualityClass(alt.quality)}" style="display:block;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:190px;" href="${escapeHtml(whHref)}" target="_blank" rel="noopener" ${whAttr ? `data-wowhead="${escapeHtml(whAttr)}"` : ''} data-whtticon="false" data-drawer-link="1">${escapeHtml(alt.name)}</a>
-              <div class="alt-meta">${escapeHtml(alt.sourceText || 'Pre-Raid')}${alt.ilvl ? ` · ${alt.ilvl}` : ''}${deltaHtml}</div>
+              <div class="alt-meta">${escapeHtml(alt.sourceText || 'Phase 1 / Raid')}${alt.ilvl ? ` · ${alt.ilvl}` : ''}${deltaHtml}</div>
             </div>
           </div>
         `;
@@ -181,7 +181,7 @@ function renderAllSpecsOverview() {
             <th>Preset (Phase)</th>
             <th>Slot</th>
             <th>BiS Item</th>
-            <th>Pre-Raid Alts (#1 / #2)</th>
+            <th>Alternatives (#1 / #2)</th>
             <th>Enchant</th>
             <th>Source / Boss / Zone</th>
           </tr>

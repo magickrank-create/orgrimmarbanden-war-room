@@ -503,7 +503,10 @@ async function main() {
     }
     if (hasAlliSrc && !hasHordeSrc && !hasNeutralSrc) return true;
     const nm = String(item.name || '');
-    if (isPvp && (/^(Premier\s+)?(Grand Marshal|Field Marshal|Marshal|Lieutenant Commander|Knight-Captain|Knight-Lieutenant|Knight-Champion|Knight|Sergeant Major|Master Sergeant|Corporal|Private|Highlander|Stormpike|Silverwing|Sentinel|Caretaker|Protector)'?s\b|\bInsignia of the Alliance\b/i.test(nm))) {
+    if (/^(Premier\s+)?(Grand Marshal|Field Marshal|Marshal|Lieutenant Commander|Knight-Captain|Knight-Lieutenant|Knight-Champion|Sergeant Major|Master Sergeant|Highlander|Stormpike|Silverwing|Sentinel)'?s\b|\bInsignia of the Alliance\b/i.test(nm)) {
+      return true;
+    }
+    if (isPvp && /^(Premier\s+)?(Knight|Corporal|Private|Caretaker|Protector)'?s\b/i.test(nm)) {
       return true;
     }
     return false;
@@ -1821,25 +1824,27 @@ async function main() {
     talentsByClass[ck] = { rows: maxRow + 1, cols: maxCol + 1, trees: treesOut };
   }
 
-  console.log('[4.5/5] Computing Pre-Raid Alt #1 & Alt #2 recommendations...');
+  console.log('[4.5/5] Computing Phase-aware Ranked Alt #1 & Alt #2 recommendations...');
   const pairedSlot = {
     finger1: 'finger2', finger2: 'finger1',
     trinket1: 'trinket2', trinket2: 'trinket1',
     main_hand: 'off_hand', off_hand: 'main_hand',
   };
-  const scoreItemForSpec = (item, weights, includeDps) => {
-    let sc = 0;
-    const s0 = item?.scalingOptions?.['0'];
-    if (includeDps && s0?.unroundedDps > 0 && weights.dps) sc += Number(s0.unroundedDps) * weights.dps;
-    if (s0?.stats) {
-      for (const [k, v] of Object.entries(s0.stats)) {
-        if (weights[k]) sc += Number(v) * weights[k];
-      }
-    }
-    if (s0?.ilvl) sc += Number(s0.ilvl) * 0.15;
-    if (item?.itemEffects?.length) sc += 18;
-    return sc;
+  const CASTER_SPECS = new Set(['druid/balance', 'mage/dps', 'priest/dps', 'shaman/elemental', 'warlock/dps']);
+  const HEALER_SPECS = new Set(['druid/restoration', 'paladin/holy', 'priest/healer', 'shaman/restoration']);
+  const TANK_SPECS = new Set(['druid/feralbear', 'paladin/protection', 'warrior/protection']);
+  const PHYS_PURE_SPECS = new Set(['rogue/dps', 'warrior/dps', 'hunter/dps', 'druid/feralcat']);
+  const PHYS_HYBRID_SPECS = new Set(['paladin/retribution', 'shaman/enhancement']);
+  const PREMIER_HWL_RE = /^Premier High Warlord's\b/i;
+
+  const getSpecRoleBucket = (specId) => {
+    if (CASTER_SPECS.has(specId)) return 'Caster';
+    if (HEALER_SPECS.has(specId)) return 'Healer';
+    if (TANK_SPECS.has(specId)) return 'Tank';
+    if (specId === 'hunter/dps') return 'Hunter';
+    return 'Melee';
   };
+
   const isRaidSource = (item) => {
     if (!item?.sources?.length) return false;
     let hasRaid = false; let hasNonRaid = false;
@@ -1850,15 +1855,116 @@ async function main() {
     return hasRaid && !hasNonRaid;
   };
 
+  const isRaidOrHighPhase1 = (item) => {
+    if (isRaidSource(item)) return true;
+    const ph = Number(item?.phase ?? 1);
+    const ilvl = getItemIlvl(item);
+    const q = Number(item?.quality ?? 0);
+    const srcs = item?.sources || [];
+    const noSrc = srcs.length === 0;
+    const hasPvpOnly = srcs.length > 0 && srcs.every((s) => Boolean(s?.pvp));
+    return ph === 1 && ilvl >= 65 && q >= 4 && (noSrc || hasPvpOnly);
+  };
+
+  const passesRoleFilter = (cand, specId, slotKey) => {
+    const s = cand?.scalingOptions?.['0']?.stats || {};
+    const num = (k) => Number(s[k] || 0);
+    const sp = num('5') + num('6') + num('7') + num('8') + num('9') + num('10') + num('11');
+    const heal = num('4');
+    const hasHealOnly = heal > 0 && num('5') < heal * 0.6;
+    const hasPhys = num('0') > 0 || num('1') > 0 || num('14') > 0 || num('15') > 0 || num('16') > 0 || num('20') > 0 || num('21') > 0 || num('37') > 0;
+    const hasTank = num('22') > 0 || num('23') > 0 || num('24') > 0 || num('25') > 0 || num('26') > 0;
+
+    if (CASTER_SPECS.has(specId)) {
+      if ((hasPhys && sp <= 0) || (hasTank && sp <= 0) || hasHealOnly) return false;
+      if ((slotKey === 'main_hand' || slotKey === 'off_hand') && sp <= 0 && num('3') <= 0) return false;
+    } else if (HEALER_SPECS.has(specId)) {
+      if ((hasPhys || hasTank) && heal <= 0) return false;
+      if (heal <= 0 && num('31') <= 0 && num('13') <= 0 && num('3') <= 0) return false;
+    } else if (PHYS_PURE_SPECS.has(specId)) {
+      if ((sp > 0 || heal > 0 || num('31') > 0) && !hasPhys) return false;
+      if (hasTank && !hasPhys) return false;
+    } else if (PHYS_HYBRID_SPECS.has(specId)) {
+      if (hasHealOnly) return false;
+      if (hasTank && !hasPhys) return false;
+      if ((heal > 0 || num('31') > 0) && !hasPhys && sp <= 0) return false;
+    } else if (TANK_SPECS.has(specId)) {
+      if (hasHealOnly) return false;
+      if (specId !== 'paladin/protection' && (sp > 0 || heal > 0 || num('31') > 0) && !hasPhys && !hasTank) return false;
+    }
+    return true;
+  };
+
+  const scoreItemWithEp = (cand, epObj, slotKey, isCasterOrHealer) => {
+    const s0 = cand?.scalingOptions?.['0'];
+    let baseScore = 0;
+    if (s0?.stats && epObj?.stats) {
+      for (const [k, v] of Object.entries(s0.stats)) {
+        const w = Number(epObj.stats[String(k)] || 0);
+        if (w) baseScore += Number(v) * w;
+      }
+    }
+    if (!isCasterOrHealer && s0?.unroundedDps > 0 && epObj?.pseudo) {
+      let pw = 0;
+      if (slotKey === 'main_hand') pw = Number(epObj.pseudo.mhDps || 0);
+      else if (slotKey === 'off_hand') pw = Number(epObj.pseudo.ohDps || 0);
+      else if (slotKey === 'ranged') pw = Number(epObj.pseudo.rangedDps || 0);
+      if (pw) baseScore += Number(s0.unroundedDps) * pw;
+    }
+    const ilvl = getItemIlvl(cand);
+    return { baseScore, score: baseScore + ilvl * 0.01 };
+  };
+
+  // Pre-build sim-proven trinket pool by role bucket and phase bucket
+  const trinketPool = {};
+  for (const sp of specsOut) {
+    const rb = getSpecRoleBucket(sp.id);
+    if (!trinketPool[rb]) trinketPool[rb] = { 'Phase 1': new Map(), 'Pre-Raid': new Map() };
+    for (const pr of sp.presets) {
+      const pb = pr.phase === 'Phase 1' ? 'Phase 1' : 'Pre-Raid';
+      for (const tk of ['trinket1', 'trinket2']) {
+        const it = pr.slots?.[tk]?.item;
+        if (!it || !it.id) continue;
+        const raw = itemsById.get(Number(it.id));
+        if (!raw || isAllianceOnlyItem(raw)) continue;
+        const key = it.name.toLowerCase();
+        const existing = trinketPool[rb][pb].get(key);
+        if (existing) {
+          existing.count += 1;
+        } else {
+          trinketPool[rb][pb].set(key, { id: Number(it.id), item: it, raw, count: 1, ilvl: getItemIlvl(raw) });
+        }
+      }
+    }
+  }
+  const sortedTrinketPool = {};
+  for (const [rb, phases] of Object.entries(trinketPool)) {
+    sortedTrinketPool[rb] = {};
+    for (const [pb, mp] of Object.entries(phases)) {
+      sortedTrinketPool[rb][pb] = [...mp.values()].sort((a, b) => (b.count - a.count) || (b.ilvl - a.ilvl));
+    }
+  }
+
   for (const sp of specsOut) {
     const elig = SPEC_ELIGIBILITY[sp.id];
     if (!elig) continue;
+    const roleBucket = getSpecRoleBucket(sp.id);
+    const isCasterOrHealer = CASTER_SPECS.has(sp.id) || HEALER_SPECS.has(sp.id);
+    const epList = Array.isArray(sp.epWeights) ? sp.epWeights : [];
+
     for (const pr of sp.presets) {
       const isPreRaid = pr.phase !== 'Phase 1';
+      const phaseBucket = isPreRaid ? 'Pre-Raid' : 'Phase 1';
+      const epObj = (pr.epPresetName && epList.find((e) => e.name === pr.epPresetName)) || epList[0] || { stats: elig.weights, pseudo: {} };
+
       for (const [slotKey, sl] of Object.entries(pr.slots)) {
         if (!sl?.item) continue;
         const bisItem = sl.item;
         const bisRaw = bisItem.id ? itemsById.get(Number(bisItem.id)) : null;
+        const bisHand = Number(bisRaw?.handType || 0);
+        const bisWepType = Number(bisRaw?.weaponType || 0);
+        const bisRangedType = Number(bisRaw?.rangedWeaponType || 0);
+
         const altsList = [...(sl.alts || [])];
         const seen = new Set([bisItem.name.toLowerCase()]);
         const pSlot = pairedSlot[slotKey];
@@ -1866,38 +1972,168 @@ async function main() {
         altsList.forEach((a) => seen.add(a.name.toLowerCase()));
 
         const wantAlts = sl.needsHordeSwap ? 3 : 2;
-        if (altsList.length < wantAlts) {
-          const sibs = specsOut.find((s) => s.id === sp.id).presets
-            .filter((p) => p.id !== pr.id)
-            .sort((a, b) => (a.phase === pr.phase ? 0 : 1) - (b.phase === pr.phase ? 0 : 1));
-          for (const sib of sibs) {
-            if (altsList.length >= wantAlts) break;
-            const sibSlot = sib.slots[slotKey];
-            const cand = sibSlot?.item;
-            if (!cand || sibSlot?.needsHordeSwap) continue;
-            if (cand.id && isAllianceOnlyItem(itemsById.get(Number(cand.id)))) continue;
-            if (isPreRaid && cand.sourceType === 'Raid') continue;
-            if (slotKey === 'main_hand' && bisRaw && cand.id && itemsById.has(Number(cand.id))) {
-              const candRaw = itemsById.get(Number(cand.id));
-              const bh = Number(bisRaw.handType || 0); const ch = Number(candRaw.handType || 0);
-              if ((bh === 4 && ch !== 4) || ((bh === 1 || bh === 2) && ch === 4)) continue;
+        const bisIsPremierHwl = PREMIER_HWL_RE.test(bisItem.name);
+        let premierHwlCount = altsList.filter((a) => PREMIER_HWL_RE.test(a.name)).length;
+
+        const tryPushAlt = (candFmt, badge) => {
+          if (altsList.length >= wantAlts) return false;
+          if (!candFmt || !candFmt.name) return false;
+          const cn = candFmt.name.toLowerCase();
+          if (seen.has(cn)) return false;
+          if (candFmt.id && isAllianceOnlyItem(itemsById.get(Number(candFmt.id)))) return false;
+          if (isPreRaid && candFmt.sourceType === 'Raid') return false;
+          if (PREMIER_HWL_RE.test(candFmt.name)) {
+            if (bisIsPremierHwl || premierHwlCount >= 1) return false;
+            premierHwlCount += 1;
+          }
+          altsList.push({ ...candFmt, badge });
+          seen.add(cn);
+          return true;
+        };
+
+        const samePhaseSibs = sp.presets.filter((p) => p.id !== pr.id && p.phase === pr.phase);
+        const preRaidSibs = sp.presets.filter((p) => p.id !== pr.id && p.phase !== 'Phase 1');
+
+        const matchesWeaponCompatibility = (candRaw) => {
+          if (!candRaw) return true;
+          if (slotKey === 'main_hand') {
+            const ht = Number(candRaw.handType || 0); const wt = Number(candRaw.weaponType || 0);
+            if (bisHand === 4 && ht !== 4) return false;
+            if ((bisHand === 1 || bisHand === 2) && ht !== 1 && ht !== 2) return false;
+            if (wt > 0 && !elig.weapons.includes(wt)) return false;
+            if (sp.id === 'rogue/dps') {
+              if (bisWepType === 2 && wt !== 2) return false;
+              if (bisWepType > 0 && bisWepType !== 2 && wt === 2) return false;
             }
-            const cn = cand.name.toLowerCase();
-            if (!seen.has(cn)) {
-              altsList.push({ ...cand, badge: 'Sim Alt' });
-              seen.add(cn);
+          } else if (slotKey === 'off_hand') {
+            const ht = Number(candRaw.handType || 0); const wt = Number(candRaw.weaponType || 0);
+            if (bisWepType === 7) { if (wt !== 7) return false; }
+            else if (bisWepType === 5) { if (wt !== 5) return false; }
+            else {
+              if (ht !== 2 && ht !== 3) return false;
+              if (wt > 0 && !elig.weapons.includes(wt)) return false;
+            }
+          } else if (slotKey === 'ranged') {
+            const rwt = Number(candRaw.rangedWeaponType || 0);
+            if ([6, 7, 8].includes(bisRangedType)) { if (rwt !== bisRangedType) return false; }
+            else if (rwt > 0 && !elig.ranged.includes(rwt)) return false;
+          }
+          return true;
+        };
+
+        if (slotKey === 'trinket1' || slotKey === 'trinket2') {
+          const tKeys = slotKey === 'trinket1' ? ['trinket1', 'trinket2'] : ['trinket2', 'trinket1'];
+          // 1) Same-spec, same-phase sibling presets (both trinket slots)
+          for (const sib of samePhaseSibs) {
+            for (const tk of tKeys) {
+              if (altsList.length >= wantAlts) break;
+              const sibSlot = sib.slots?.[tk];
+              if (!sibSlot?.item || sibSlot.needsHordeSwap) continue;
+              tryPushAlt(sibSlot.item, 'Sim Alt');
             }
           }
-        }
+          // 2) Same-role, same-phase sim-proven trinket pool
+          if (altsList.length < wantAlts) {
+            for (const entry of (sortedTrinketPool[roleBucket]?.[phaseBucket] || [])) {
+              if (altsList.length >= wantAlts) break;
+              if (entry.raw.classAllowlist?.length && !entry.raw.classAllowlist.includes(elig.classId)) continue;
+              if (isPreRaid && isRaidOrHighPhase1(entry.raw)) continue;
+              tryPushAlt(entry.item, isPreRaid ? 'Sim Alt' : 'Phase 1 Alt');
+            }
+          }
+          // 3) Same-spec Pre-Raid sibling presets (both trinket slots)
+          if (altsList.length < wantAlts) {
+            for (const sib of preRaidSibs) {
+              for (const tk of tKeys) {
+                if (altsList.length >= wantAlts) break;
+                const sibSlot = sib.slots?.[tk];
+                if (!sibSlot?.item || sibSlot.needsHordeSwap) continue;
+                tryPushAlt(sibSlot.item, 'Pre-Raid Alt');
+              }
+            }
+          }
+          // 4) Same-role Pre-Raid sim-proven trinket pool (prevents wrong-role Hit trinkets)
+          if (!isPreRaid && altsList.length < wantAlts) {
+            for (const entry of (sortedTrinketPool[roleBucket]?.['Pre-Raid'] || [])) {
+              if (altsList.length >= wantAlts) break;
+              if (entry.raw.classAllowlist?.length && !entry.raw.classAllowlist.includes(elig.classId)) continue;
+              tryPushAlt(entry.item, 'Pre-Raid Alt');
+            }
+          }
+          // 5) Fallback: EP-scored trinkets
+          if (altsList.length < wantAlts && SLOT_ITEM_TYPE_MAP[slotKey]) {
+            const pool = itemsByType.get(12) || [];
+            const scored = [];
+            for (const cand of pool) {
+              const cn = String(cand.name || '').toLowerCase();
+              if (seen.has(cn)) continue;
+              if (isAllianceOnlyItem(cand)) continue;
+              if (Number(cand.phase ?? 1) > 1) continue;
+              if (Number(cand.quality ?? 1) < 3) continue;
+              if (getItemIlvl(cand) < 48 && Number(cand.reqLvl || 0) < 45) continue;
+              if (cand.classAllowlist?.length && !cand.classAllowlist.includes(elig.classId)) continue;
+              if (isPreRaid && isRaidOrHighPhase1(cand)) continue;
+              if (!passesRoleFilter(cand, sp.id, slotKey)) continue;
+              const { baseScore, score } = scoreItemWithEp(cand, epObj, slotKey, isCasterOrHealer);
+              if (baseScore <= 0) continue;
+              scored.push({ cand, score });
+            }
+            scored.sort((a, b) => b.score - a.score);
+            for (const { cand } of scored.slice(0, 12)) {
+              if (altsList.length >= wantAlts) break;
+              const fmt = formatResolvedItem(cand, null, 'wowsims');
+              tryPushAlt(fmt, fmt.sourceType === 'Raid' ? 'Raid Alt' : 'EP Alt');
+            }
+          }
+        } else if (slotKey === 'ranged' && [6, 7, 8].includes(bisRangedType)) {
+          // Class relics (Idol / Libram / Totem)
+          for (const sib of samePhaseSibs) {
+            if (altsList.length >= wantAlts) break;
+            const sibSlot = sib.slots?.[slotKey];
+            if (!sibSlot?.item || sibSlot.needsHordeSwap) continue;
+            tryPushAlt(sibSlot.item, 'Sim Alt');
+          }
+          if (altsList.length < wantAlts) {
+            for (const sib of preRaidSibs) {
+              if (altsList.length >= wantAlts) break;
+              const sibSlot = sib.slots?.[slotKey];
+              if (!sibSlot?.item || sibSlot.needsHordeSwap) continue;
+              tryPushAlt(sibSlot.item, 'Pre-Raid Alt');
+            }
+          }
+          if (altsList.length < wantAlts) {
+            const relics = (itemsByType.get(14) || []).filter((cand) => {
+              if (seen.has(String(cand.name || '').toLowerCase())) return false;
+              if (isAllianceOnlyItem(cand)) return false;
+              if (Number(cand.phase ?? 1) > 1) return false;
+              if (Number(cand.quality ?? 1) < 3) return false;
+              if (cand.classAllowlist?.length && !cand.classAllowlist.includes(elig.classId)) return false;
+              if (Number(cand.rangedWeaponType || 0) !== bisRangedType) return false;
+              if (isPreRaid && isRaidOrHighPhase1(cand)) return false;
+              return true;
+            }).sort((a, b) => getItemIlvl(b) - getItemIlvl(a));
+            for (const cand of relics) {
+              if (altsList.length >= wantAlts) break;
+              const fmt = formatResolvedItem(cand, null, 'wowsims');
+              tryPushAlt(fmt, isPreRaid ? 'Pre-Raid Alt' : 'Phase 1 Alt');
+            }
+          }
+        } else if (altsList.length < wantAlts && SLOT_ITEM_TYPE_MAP[slotKey]) {
+          // Regular gear, weapons, shields, off-hands, non-relic ranged
+          const samePhaseSibIds = new Set();
+          for (const sib of samePhaseSibs) {
+            const sibSlot = sib.slots?.[slotKey];
+            if (!sibSlot?.item || sibSlot.needsHordeSwap) continue;
+            const sibRaw = sibSlot.item.id ? itemsById.get(Number(sibSlot.item.id)) : null;
+            if (isAllianceOnlyItem(sibRaw)) continue;
+            if (!matchesWeaponCompatibility(sibRaw)) continue;
+            samePhaseSibIds.add(sibSlot.item.name.toLowerCase());
+          }
 
-        if (altsList.length < wantAlts && SLOT_ITEM_TYPE_MAP[slotKey]) {
           const targetType = SLOT_ITEM_TYPE_MAP[slotKey];
           const pool = itemsByType.get(targetType) || [];
-          const bisHand = Number(bisRaw?.handType || 0);
-          const bisWepType = Number(bisRaw?.weaponType || 0);
-          const bisRangedType = Number(bisRaw?.rangedWeaponType || 0);
-          const includeDps = slotKey === 'main_hand' || slotKey === 'off_hand' || (slotKey === 'ranged' && sp.id === 'hunter/dps');
           const scored = [];
+          const isShield = slotKey === 'off_hand' && bisWepType === 7;
 
           for (const cand of pool) {
             const cn = String(cand.name || '').toLowerCase();
@@ -1911,42 +2147,36 @@ async function main() {
               const at = Number(cand.armorType || 0);
               if (at > 0 && !elig.armor.includes(at)) continue;
             }
-            if (slotKey === 'main_hand') {
-              const ht = Number(cand.handType || 0); const wt = Number(cand.weaponType || 0);
-              if (bisHand === 4 && ht !== 4) continue;
-              if ((bisHand === 1 || bisHand === 2) && ht !== 1 && ht !== 2) continue;
-              if (wt > 0 && !elig.weapons.includes(wt)) continue;
-            } else if (slotKey === 'off_hand') {
-              const ht = Number(cand.handType || 0); const wt = Number(cand.weaponType || 0);
-              if (bisWepType === 7) { if (wt !== 7) continue; }
-              else if (bisWepType === 5) { if (wt !== 5) continue; }
-              else {
-                if (ht !== 2 && ht !== 3) continue;
-                if (wt > 0 && !elig.weapons.includes(wt)) continue;
-              }
-            } else if (slotKey === 'ranged') {
-              const rwt = Number(cand.rangedWeaponType || 0);
-              if ([6, 7, 8].includes(bisRangedType)) { if (rwt !== bisRangedType) continue; }
-              else if (rwt > 0 && !elig.ranged.includes(rwt)) continue;
-            }
-            if (isRaidSource(cand)) continue;
-            const sc = scoreItemForSpec(cand, elig.weights, includeDps);
-            if (sc <= 0 && targetType !== 14 && bisWepType !== 7) continue;
-            scored.push({ cand, sc });
+            if (!matchesWeaponCompatibility(cand)) continue;
+            if (isPreRaid && isRaidOrHighPhase1(cand)) continue;
+            if (!passesRoleFilter(cand, sp.id, slotKey)) continue;
+            const { baseScore, score } = scoreItemWithEp(cand, epObj, slotKey, isCasterOrHealer);
+            if (baseScore <= 0 && !isShield) continue;
+            const finalScore = score + (samePhaseSibIds.has(cn) ? 0.001 : 0);
+            scored.push({ cand, score: finalScore, isSib: samePhaseSibIds.has(cn) });
           }
 
-          scored.sort((a, b) => b.sc - a.sc);
-          for (const { cand } of scored.slice(0, 6)) {
+          scored.sort((a, b) => b.score - a.score);
+          for (const { cand, isSib } of scored.slice(0, 18)) {
             if (altsList.length >= wantAlts) break;
             const fmt = formatResolvedItem(cand, null, 'wowsims');
-            if (isPreRaid && fmt.sourceType === 'Raid') continue;
-            const cn = fmt.name.toLowerCase();
-            if (seen.has(cn)) continue;
-            fmt.badge = 'EP Alt';
-            altsList.push(fmt);
-            seen.add(cn);
+            const badge = isSib ? 'Sim Alt' : (fmt.sourceType === 'Raid' ? 'Raid Alt' : 'EP Alt');
+            tryPushAlt(fmt, badge);
+          }
+
+          // Edge-case fallback: sibling presets if EP pool didn't fill wantAlts
+          if (altsList.length < wantAlts) {
+            for (const sib of [...samePhaseSibs, ...preRaidSibs]) {
+              if (altsList.length >= wantAlts) break;
+              const sibSlot = sib.slots?.[slotKey];
+              if (!sibSlot?.item || sibSlot.needsHordeSwap) continue;
+              const sibRaw = sibSlot.item.id ? itemsById.get(Number(sibSlot.item.id)) : null;
+              if (!matchesWeaponCompatibility(sibRaw)) continue;
+              tryPushAlt(sibSlot.item, sib.phase === pr.phase ? 'Sim Alt' : 'Pre-Raid Alt');
+            }
           }
         }
+
         if (sl.needsHordeSwap) {
           delete sl.needsHordeSwap;
           if (altsList.length) {
