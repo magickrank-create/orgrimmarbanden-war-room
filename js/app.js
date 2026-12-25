@@ -11,10 +11,10 @@ import {
   sourceTagClass,
   wowheadItemDataAttr,
   wowheadUrl,
-} from './constants.js?v=forever17';
-import { downloadAddonDumpJson, downloadAddonDumpLua } from './exportDump.js?v=forever17';
-import { exportWorkbook } from './exportXlsx.js?v=forever17';
-import { compareItems, formatDeltaBadge, formatOutputNumber, getActiveEpWeights, scoreEnchant, scoreItem } from './statWeights.js?v=forever17';
+} from './constants.js?v=forever18';
+import { downloadAddonDumpJson, downloadAddonDumpLua } from './exportDump.js?v=forever18';
+import { exportWorkbook } from './exportXlsx.js?v=forever18';
+import { compareItems, formatDeltaBadge, formatOutputNumber, getActiveEpWeights, scoreEnchant, scoreItem } from './statWeights.js?v=forever18';
 import {
   applyShareHashIfPresent,
   loadPersistedState,
@@ -26,13 +26,13 @@ import {
   saveSidebarCollapsed,
   state,
   subscribe,
-} from './state.js?v=forever17';
-import { renderBisGrid } from './views/bisGrid.js?v=forever17';
-import { renderBossLoot } from './views/bossLoot.js?v=forever17';
-import { renderChangelog } from './views/changelog.js?v=forever17';
-import { renderConsumables } from './views/consumables.js?v=forever17';
-import { renderGuildRoster } from './views/guildRoster.js?v=forever17';
-import { renderOverrideStudio } from './views/overrideStudio.js?v=forever17';
+} from './state.js?v=forever18';
+import { renderBisGrid } from './views/bisGrid.js?v=forever18';
+import { renderBossLoot } from './views/bossLoot.js?v=forever18';
+import { renderChangelog } from './views/changelog.js?v=forever18';
+import { renderConsumables } from './views/consumables.js?v=forever18';
+import { renderGuildRoster } from './views/guildRoster.js?v=forever18';
+import { renderOverrideStudio } from './views/overrideStudio.js?v=forever18';
 
 const appEl = document.getElementById('app');
 const viewRoot = document.getElementById('viewRoot');
@@ -206,124 +206,10 @@ function renderSidebar() {
     state.selectedSpecId = specs[0]?.id || '';
   }
   const activeSpec = specs.find((s) => s.id === state.selectedSpecId);
-  if (activeSpec) {
-    state.collapsedClasses.delete(activeSpec.classKey);
-    if (!activeSpec.presets.some((p) => p.id === state.selectedPresetId)) {
-      state.selectedPresetId = activeSpec.presets[0]?.id || '';
-    }
+  if (activeSpec && !activeSpec.presets.some((p) => p.id === state.selectedPresetId)) {
+    state.selectedPresetId = activeSpec.presets[0]?.id || '';
   }
-
-  const miniRoles = [
-    { val: 'All', lbl: 'All' },
-    { val: 'Tank', lbl: 'Tank' },
-    { val: 'Healer', lbl: 'Heal' },
-    { val: 'DPS', lbl: 'DPS' },
-  ];
-  sidebarRolePills.innerHTML = miniRoles.map((r) => `
-    <button class="role-mini ${state.roleFilter === r.val ? 'active' : ''}" data-srole="${r.val}" type="button">${r.lbl}</button>
-  `).join('');
-
-  sidebarRolePills.querySelectorAll('[data-srole]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      state.roleFilter = btn.dataset.srole;
-      notify();
-    });
-  });
-
-  const matchRole = (s) => {
-    if (state.roleFilter === 'All') return true;
-    if (state.roleFilter === 'DPS') return s.role.includes('DPS');
-    return s.role === state.roleFilter;
-  };
-
-  sidebarClassTree.innerHTML = CLASS_ORDER.map((classKey) => {
-    const classSpecs = specs.filter((s) => s.classKey === classKey && matchRole(s));
-    if (!classSpecs.length) return '';
-    const isExpanded = !state.collapsedClasses.has(classKey) || state.roleFilter !== 'All';
-    const hasActive = classSpecs.some((s) => s.id === state.selectedSpecId);
-    const cColor = CLASS_COLORS[classKey] || '#cbd5e1';
-
-    return `
-      <div class="class-group ${isExpanded ? 'expanded' : ''}">
-        <button class="class-btn ${hasActive ? 'has-active' : ''}" data-class-toggle="${classKey}" type="button" title="${escapeHtml(CLASS_NAMES[classKey])}">
-          <img class="class-crest" src="${classIconUrl(classKey)}" alt="" loading="lazy" />
-          <span class="nav-label" style="color:${cColor};">${escapeHtml(CLASS_NAMES[classKey])}</span>
-          <span class="class-chevron">&#9654;</span>
-        </button>
-        <div class="spec-submenu">
-          ${classSpecs.map((sp) => {
-            const isAct = sp.id === state.selectedSpecId;
-            const specIcon = SPEC_ICONS[sp.id] || 'inv_misc_questionmark';
-            const showPresets = isAct && state.view === 'bis' && sp.presets.length > 1;
-            return `
-              <button class="spec-nav-btn ${isAct ? 'active' : ''}" data-sidebar-spec="${escapeHtml(sp.id)}" style="--spec-color:${cColor};" type="button">
-                <span class="spec-nav-left">
-                  <img class="spec-mini-icon" src="${iconUrl(specIcon)}" alt="" loading="lazy" />
-                  <span style="${isAct ? `color:${cColor};` : ''}">${escapeHtml(sp.specName)}</span>
-                </span>
-                <span class="spec-role-tag">${escapeHtml(shortRole(sp.role))}</span>
-              </button>
-              ${showPresets ? `
-                <div class="preset-submenu">
-                  ${sp.presets.map((pr) => `
-                    <button class="preset-nav-btn ${pr.id === state.selectedPresetId ? 'active' : ''}" data-sidebar-preset="${escapeHtml(pr.id)}" data-sidebar-spec-id="${escapeHtml(sp.id)}" style="--spec-color:${cColor};" type="button">
-                      <span class="preset-dot"></span>
-                      <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(pr.name)}</span>
-                    </button>
-                  `).join('')}
-                </div>
-              ` : ''}
-            `;
-          }).join('')}
-        </div>
-      </div>
-    `;
-  }).join('');
-
-  sidebarClassTree.querySelectorAll('[data-class-toggle]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const ck = btn.dataset.classToggle;
-      if (state.sidebarCollapsed) {
-        state.sidebarCollapsed = false;
-        saveSidebarCollapsed();
-        applySidebarState();
-        state.collapsedClasses.delete(ck);
-      } else if (state.collapsedClasses.has(ck)) {
-        state.collapsedClasses.delete(ck);
-      } else {
-        state.collapsedClasses.add(ck);
-      }
-      renderSidebar();
-    });
-  });
-
-  sidebarClassTree.querySelectorAll('[data-sidebar-spec]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      state.allSpecsOverview = false;
-      state.selectedSpecId = btn.dataset.sidebarSpec;
-      const sp = state.data.specs.find((s) => s.id === state.selectedSpecId);
-      state.selectedPresetId = sp?.presets[0]?.id || '';
-      state.talentDraftSpecId = '';
-      if (sp) state.collapsedClasses.delete(sp.classKey);
-      if (state.view !== 'bis' && state.view !== 'consumables') state.view = 'bis';
-      state.mobileSidebarOpen = false;
-      saveLastSpec();
-      notify();
-    });
-  });
-
-  sidebarClassTree.querySelectorAll('[data-sidebar-preset]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      state.allSpecsOverview = false;
-      state.selectedSpecId = btn.dataset.sidebarSpecId;
-      state.selectedPresetId = btn.dataset.sidebarPreset;
-      state.talentDraftSpecId = '';
-      state.view = 'bis';
-      state.mobileSidebarOpen = false;
-      saveLastSpec();
-      notify();
-    });
-  });
+  if (!sidebarRolePills || !sidebarClassTree) return;
 }
 
 function renderHeaderMeta() {

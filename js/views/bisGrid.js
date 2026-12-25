@@ -1,5 +1,7 @@
 import {
   CLASS_COLORS,
+  CLASS_NAMES,
+  CLASS_ORDER,
   SLOT_LABELS,
   SLOT_ORDER,
   classIconUrl,
@@ -12,17 +14,18 @@ import {
   wowheadSpellDataAttr,
   wowheadSpellUrl,
   wowheadUrl,
-} from '../constants.js?v=forever17';
+} from '../constants.js?v=forever18';
 import {
   encodeShareHash,
   evaluateRaiderAgainstPreset,
   getPresetOwned,
+  matchArmoryItem,
   notify,
   saveLastSpec,
   saveSelectedChar,
   state,
   toggleOwnedSlot,
-} from '../state.js?v=forever17';
+} from '../state.js?v=forever18';
 import {
   STAT_LABELS,
   compareItems,
@@ -34,8 +37,8 @@ import {
   resetCustomEpWeights,
   scoreEnchant,
   setCustomEpWeight,
-} from '../statWeights.js?v=forever17';
-import { renderTalentViewer } from './talentViewer.js?v=forever17';
+} from '../statWeights.js?v=forever18';
+import { renderTalentViewer } from './talentViewer.js?v=forever18';
 
 function getRecentChangedMap() {
   const map = new Map();
@@ -211,6 +214,233 @@ function renderAllSpecsOverview() {
   `;
 }
 
+const ORIGIN_LABELS = {
+  wowsims: 'WoWSims',
+  sixtysim: 'SixtySim',
+  wowhead: 'Wowhead',
+  xnwlk: 'XnWLK',
+  custom: 'Custom',
+};
+
+const PAPERDOLL_LEFT = ['head', 'neck', 'shoulder', 'back', 'chest', 'wrist'];
+const PAPERDOLL_RIGHT = ['hands', 'waist', 'legs', 'feet', 'finger1', 'finger2', 'trinket1', 'trinket2'];
+const PAPERDOLL_WEAPONS = ['main_hand', 'off_hand', 'ranged'];
+
+function shortSourceLabel(item) {
+  if (!item) return '';
+  if (item.sourceText) {
+    const parts = item.sourceText.split(' - ');
+    return parts.length > 1 ? parts[parts.length - 1] : item.sourceText;
+  }
+  return item.sourceType || '';
+}
+
+function renderPaperdollSlot(slot, sl, specId, presetId, overlayRaider, overlayEval, setEval, owned, align = 'left') {
+  const item = sl?.item || null;
+  const enc = sl?.enchant || null;
+  const qCls = item ? qualityClass(item.quality) : '';
+  const whAttr = item ? wowheadItemDataAttr(item, enc?.effectId || 0) : '';
+  const whHref = item ? wowheadUrl(item.id, item.name) : '#';
+  const eqStatus = overlayEval?.slotStatus?.[slot] || '';
+  const isOwned = overlayRaider ? (eqStatus === 'bis') : !!(item && owned.items[slot]);
+  const sCmp = setEval?.perSlot?.[slot];
+  const showDelta = overlayRaider && item && eqStatus !== 'bis' && sCmp?.comparable;
+
+  if (!item) {
+    return `
+      <div class="pd-slot pd-slot-empty ${align === 'right' ? 'right' : ''}">
+        <div class="pd-icon-wrap">
+          <div class="pd-icon pd-icon-empty"></div>
+        </div>
+        <div class="pd-meta">
+          <div class="pd-empty-label">${escapeHtml(SLOT_LABELS[slot])}</div>
+          <div class="pd-sub">Empty</div>
+        </div>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="pd-slot ${align === 'right' ? 'right' : ''} ${isOwned ? 'pd-owned' : ''}" data-inspect-slot="${escapeHtml(slot)}" data-inspect-spec="${escapeHtml(specId)}" data-inspect-preset="${escapeHtml(presetId)}">
+      <div class="pd-icon-wrap">
+        <a href="${escapeHtml(whHref)}" target="_blank" rel="noopener" ${whAttr ? `data-wowhead="${escapeHtml(whAttr)}"` : ''} data-whtticon="false" data-drawer-link="1" class="pd-icon-link">
+          <img class="pd-icon ${qCls}" src="${iconUrl(item.icon)}" alt="" loading="lazy" onerror="this.src='https://wow.zamimg.com/images/wow/icons/medium/inv_misc_questionmark.jpg'" />
+        </a>
+        ${overlayRaider
+          ? `<span class="pd-status-dot pd-dot-${escapeHtml(eqStatus || 'upgrade')}" title="${eqStatus === 'bis' ? 'BiS Equipped' : eqStatus === 'alt' ? 'Alt Equipped' : 'Needs Upgrade'}"></span>`
+          : `<button class="pd-chk-btn ${isOwned ? 'checked' : ''}" data-own-slot="${escapeHtml(slot)}" data-own-kind="items" type="button" title="Toggle owned">${isOwned ? '✓' : ''}</button>`
+        }
+      </div>
+      <div class="pd-meta">
+        <a class="pd-name ${qCls}" href="${escapeHtml(whHref)}" target="_blank" rel="noopener" ${whAttr ? `data-wowhead="${escapeHtml(whAttr)}"` : ''} data-whtticon="false" data-drawer-link="1">${escapeHtml(item.name)}</a>
+        <div class="pd-enchant ${enc ? '' : 'pd-no-enchant'}">${enc ? escapeHtml(enc.name) : 'No enchant'}</div>
+        <div class="pd-sub">
+          ${item.ilvl ? `<span>${item.ilvl}</span>` : ''}
+          ${item.ilvl && shortSourceLabel(item) ? ' · ' : ''}
+          <span>${escapeHtml(shortSourceLabel(item))}</span>
+          ${showDelta ? ` ${formatDeltaBadge(sCmp.deltaOutput, sCmp.unit, sCmp.hasEffect, { showZero: false, deltaEp: sCmp.deltaEp })}` : ''}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderPaperdoll(activeSpec, activePreset, overlayRaider, overlayEval, setEval, owned, talentsSplit, ownedItemsCount, totalEquippedSlots, ownedEncCount, totalEncCount, pct) {
+  const cColor = CLASS_COLORS[activeSpec.classKey] || '#f59e0b';
+  const originLabel = ORIGIN_LABELS[activePreset.origin] || 'WoWSims';
+  const originTagCls = activePreset.origin === 'custom' ? 'tag-custom'
+    : activePreset.origin === 'wowhead' ? 'tag-wowhead'
+    : activePreset.origin === 'sixtysim' ? 'tag-sixtysim'
+    : activePreset.origin === 'xnwlk' ? 'tag-xnwlk'
+    : 'tag-wowsims';
+
+  return `
+    <div class="paperdoll-wrap">
+      <div class="paperdoll">
+        <div class="pd-col pd-col-left">
+          ${PAPERDOLL_LEFT.map((slot) => renderPaperdollSlot(slot, activePreset.slots?.[slot], activeSpec.id, activePreset.id, overlayRaider, overlayEval, setEval, owned, 'left')).join('')}
+        </div>
+
+        <div class="pd-center">
+          <div class="pd-crest-ring" style="--class-accent:${cColor};">
+            <img class="pd-crest" src="${classIconUrl(activeSpec.classKey)}" alt="${escapeHtml(activeSpec.className)}" />
+          </div>
+          <div class="pd-center-spec" style="color:${cColor};">${escapeHtml(activeSpec.className)} ${escapeHtml(activeSpec.specName)}</div>
+          <div class="pd-center-preset">${escapeHtml(activePreset.name)}</div>
+          <div class="pd-center-tags">
+            <span class="tag tag-upgrade">${escapeHtml(activePreset.phase)}</span>
+            <span class="tag ${originTagCls}">${escapeHtml(originLabel)}</span>
+          </div>
+          ${talentsSplit ? `<div class="pd-center-talents mono">${escapeHtml(activePreset.talentName || 'Talents')} · ${escapeHtml(talentsSplit)}</div>` : ''}
+          <div class="pd-center-progress">
+            <div class="progress-bar" style="width:100%;"><div class="progress-fill" style="width:${pct}%"></div></div>
+            <div class="pd-center-stats">
+              <span><strong>${ownedItemsCount}/${totalEquippedSlots}</strong> ${overlayRaider ? 'BiS' : 'Gear'} (${pct}%)</span>
+              <span><strong>${ownedEncCount}/${totalEncCount}</strong> Enc</span>
+            </div>
+          </div>
+          ${overlayRaider && setEval ? `
+            <div class="pd-center-upgrade">
+              <div style="font-size:10.5px;color:var(--text-2);margin-bottom:2px;">${escapeHtml(overlayRaider.name)}</div>
+              <strong class="mono" style="color:#4ade80;font-size:14px;">+${formatOutputNumber(setEval.totalDeltaOutput, setEval.unit)} ${escapeHtml(setEval.unit)}${setEval.anyEffects ? '*' : ''}</strong>
+              <span style="color:var(--text-2);font-size:11px;"> to BiS</span>
+            </div>
+          ` : ''}
+          <div class="pd-center-hint">Hover any item for tooltip · Click for details</div>
+        </div>
+
+        <div class="pd-col pd-col-right">
+          ${PAPERDOLL_RIGHT.map((slot) => renderPaperdollSlot(slot, activePreset.slots?.[slot], activeSpec.id, activePreset.id, overlayRaider, overlayEval, setEval, owned, 'right')).join('')}
+        </div>
+      </div>
+
+      <div class="paperdoll-weapons">
+        ${PAPERDOLL_WEAPONS.map((slot) => renderPaperdollSlot(slot, activePreset.slots?.[slot], activeSpec.id, activePreset.id, overlayRaider, overlayEval, setEval, owned, 'left')).join('')}
+      </div>
+    </div>
+  `;
+}
+
+function renderSlotRankings(activeSpec, activePreset, overlayRaider, activeWeights, q) {
+  const cards = [];
+  for (const slot of SLOT_ORDER) {
+    const sl = activePreset.slots?.[slot];
+    if (!sl?.item) continue;
+    const alts = (sl.alts || []).slice(0, 4);
+    const altText = alts.map((a) => `${a.name} ${a.sourceText || ''}`).join(' ');
+    const hay = `${SLOT_LABELS[slot]} ${sl.item.name} ${altText} ${sl.enchant?.name || ''} ${sl.item.sourceText || ''} ${sl.note || ''} ${sl.lootPrio || ''}`.toLowerCase();
+    if (q && !hay.includes(q)) continue;
+
+    const eqItem = overlayRaider?.gear?.[slot] || null;
+    const pairedSlot = slot === 'finger1' ? 'finger2' : slot === 'finger2' ? 'finger1' : slot === 'trinket1' ? 'trinket2' : slot === 'trinket2' ? 'trinket1' : '';
+    const eqPair = (pairedSlot && overlayRaider?.gear?.[pairedSlot]) || null;
+    const isEquipped = (cand) => eqItem && (matchArmoryItem(eqItem, cand) || (eqPair && matchArmoryItem(eqPair, cand)));
+
+    const bisWhAttr = wowheadItemDataAttr(sl.item, sl.enchant?.effectId || 0);
+    const bisEquipped = isEquipped(sl.item);
+
+    cards.push(`
+      <div class="slot-rank-card">
+        <div class="slot-rank-head">
+          <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+            <span class="slot-badge">${escapeHtml(SLOT_LABELS[slot])}</span>
+            ${sl.lootPrio ? `<span class="tag tag-upgrade">Prio: ${escapeHtml(sl.lootPrio)}</span>` : ''}
+          </div>
+          ${sl.enchant ? `
+            <a class="enchant-pill enchant-pill-sm" href="${escapeHtml(wowheadSpellUrl(sl.enchant.spellId, sl.enchant.name))}" target="_blank" rel="noopener" ${wowheadSpellDataAttr(sl.enchant.spellId) ? `data-wowhead="${escapeHtml(wowheadSpellDataAttr(sl.enchant.spellId))}"` : ''} data-whtticon="false">
+              <img class="item-icon item-icon-sm" src="${iconUrl(sl.enchant.icon)}" alt="" loading="lazy" onerror="this.style.display='none'" />
+              <span>${escapeHtml(sl.enchant.name)}</span>
+            </a>
+          ` : ''}
+        </div>
+        <div class="slot-rank-list">
+          <div class="rank-row rank-row-bis ${bisEquipped ? 'rank-row-equipped' : ''}" data-inspect-slot="${escapeHtml(slot)}" data-inspect-spec="${escapeHtml(activeSpec.id)}" data-inspect-preset="${escapeHtml(activePreset.id)}">
+            <span class="rank-num rank-num-1">#1</span>
+            <img class="item-icon item-icon-sm ${qualityClass(sl.item.quality)}" src="${iconUrl(sl.item.icon)}" alt="" loading="lazy" onerror="this.src='https://wow.zamimg.com/images/wow/icons/medium/inv_misc_questionmark.jpg'" />
+            <div class="rank-body">
+              <div class="rank-title-line">
+                <a class="item-name ${qualityClass(sl.item.quality)}" href="${escapeHtml(wowheadUrl(sl.item.id, sl.item.name))}" target="_blank" rel="noopener" ${bisWhAttr ? `data-wowhead="${escapeHtml(bisWhAttr)}"` : ''} data-whtticon="false" data-drawer-link="1">${escapeHtml(sl.item.name)}</a>
+                <span class="rank-bis-badge">BiS</span>
+                ${bisEquipped ? '<span class="rank-eq-badge">Equipped</span>' : ''}
+              </div>
+              <div class="rank-sub">
+                ${sl.item.sourceType ? `<span class="tag ${sourceTagClass(sl.item.sourceType)}" style="font-size:9.5px;padding:1px 5px;">${escapeHtml(sl.item.sourceType)}</span>` : ''}
+                <span>${escapeHtml(sl.item.sourceText || 'Unknown')}</span>
+                ${sl.item.ilvl ? `<span>· ilvl ${sl.item.ilvl}</span>` : ''}
+              </div>
+            </div>
+          </div>
+
+          ${alts.map((alt, i) => {
+            const whAttr = wowheadItemDataAttr(alt);
+            const altEquipped = isEquipped(alt);
+            const cmp = (sl.item && activeWeights && alt.id)
+              ? compareItems(alt.id, sl.item.id, slot, activeWeights)
+              : null;
+            const deltaHtml = cmp?.comparable
+              ? formatDeltaBadge(cmp.deltaOutput, cmp.unit, cmp.hasEffect, { showZero: false, deltaEp: cmp.deltaEp })
+              : '';
+            return `
+              <div class="rank-row ${altEquipped ? 'rank-row-equipped' : ''}" data-inspect-slot="${escapeHtml(slot)}" data-inspect-spec="${escapeHtml(activeSpec.id)}" data-inspect-preset="${escapeHtml(activePreset.id)}" data-inspect-alt="${i}">
+                <span class="rank-num">#${i + 2}</span>
+                <img class="item-icon item-icon-sm ${qualityClass(alt.quality)}" src="${iconUrl(alt.icon)}" alt="" loading="lazy" onerror="this.src='https://wow.zamimg.com/images/wow/icons/medium/inv_misc_questionmark.jpg'" />
+                <div class="rank-body">
+                  <div class="rank-title-line">
+                    <a class="item-name ${qualityClass(alt.quality)}" href="${escapeHtml(wowheadUrl(alt.id, alt.name))}" target="_blank" rel="noopener" ${whAttr ? `data-wowhead="${escapeHtml(whAttr)}"` : ''} data-whtticon="false" data-drawer-link="1">${escapeHtml(alt.name)}</a>
+                    ${alt.badge ? `<span class="rank-alt-badge">${escapeHtml(alt.badge)}</span>` : ''}
+                    ${altEquipped ? '<span class="rank-eq-badge">Equipped</span>' : ''}
+                  </div>
+                  <div class="rank-sub">
+                    <span>${escapeHtml(alt.sourceText || 'Phase 1 / Raid')}</span>
+                    ${alt.ilvl ? `<span>· ilvl ${alt.ilvl}</span>` : ''}
+                    ${deltaHtml}
+                  </div>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `);
+  }
+
+  if (!cards.length) {
+    return `<div class="panel panel-pad" style="color:var(--text-2);text-align:center;">No slots match "${escapeHtml(state.searchQuery)}".</div>`;
+  }
+
+  return `
+    <div class="slot-rank-section">
+      <div class="slot-rank-section-head">
+        <strong>Top Ranked Items per Slot</strong>
+        <span style="color:var(--text-2);font-size:12px;">BiS (#1) + up to 4 ranked alternatives (#2–#5) · click any row for EP breakdown</span>
+      </div>
+      <div class="slot-rank-grid">
+        ${cards.join('')}
+      </div>
+    </div>
+  `;
+}
+
 export function renderBisGrid(root, ctx) {
   const specs = state.data.specs;
   if (!specs.some((s) => s.id === state.selectedSpecId)) {
@@ -266,17 +496,19 @@ export function renderBisGrid(root, ctx) {
   const recentDiffs = getRecentChangedMap();
   const q = state.searchQuery.trim().toLowerCase();
   const isTalentsMode = state.bisSubView === 'talents';
+  const isTableMode = state.bisSubView === 'table' || state.bisSubView === 'gear';
+  const isSheetMode = !isTalentsMode && !isTableMode;
 
-  const presetPills = activeSpec.presets.map((p) => `
-    <button class="pill ${p.id === activePreset.id ? 'active' : ''}" data-preset="${escapeHtml(p.id)}" type="button">
-      <span>${escapeHtml(p.name)}</span>
-      <span class="tab-badge">${escapeHtml(p.phase)}</span>
-      ${p.origin === 'custom' ? '<span class="tag tag-custom">Custom</span>' : ''}
-      ${p.origin === 'wowhead' ? '<span class="tag tag-wowhead">Wowhead</span>' : ''}
-      ${p.origin === 'sixtysim' ? '<span class="tag tag-sixtysim">SixtySim</span>' : ''}
-      ${p.origin === 'xnwlk' ? '<span class="tag tag-xnwlk">XnWLK</span>' : ''}
-    </button>
-  `).join('');
+  const specOptgroups = CLASS_ORDER.map((ck) => {
+    const cSpecs = specs.filter((s) => s.classKey === ck);
+    if (!cSpecs.length) return '';
+    return `<optgroup label="${escapeHtml(CLASS_NAMES[ck] || ck)}">${cSpecs.map((s) => `<option value="${escapeHtml(s.id)}" ${s.id === activeSpec.id ? 'selected' : ''}>${escapeHtml(CLASS_NAMES[ck] || s.className)} — ${escapeHtml(s.specName)}</option>`).join('')}</optgroup>`;
+  }).join('');
+
+  const presetOptions = activeSpec.presets.map((p) => {
+    const oLbl = ORIGIN_LABELS[p.origin] || 'WoWSims';
+    return `<option value="${escapeHtml(p.id)}" ${p.id === activePreset.id ? 'selected' : ''}>${escapeHtml(p.name)} — ${escapeHtml(p.phase)} (${escapeHtml(oLbl)})</option>`;
+  }).join('');
 
   let rows = SLOT_ORDER.map((slot, idx) => {
     const sl = activePreset.slots?.[slot] || null;
@@ -349,12 +581,16 @@ export function renderBisGrid(root, ctx) {
     </div>
 
     <div class="ribbon-row">
-      <div class="pill-group">
+      <div class="pill-group" style="flex:1;min-width:0;">
         <div class="subview-toggle" role="tablist" aria-label="BiS Spec Mode">
-          <button class="subview-btn ${!isTalentsMode ? 'active' : ''}" data-bis-subview="gear" type="button">Gear Sheet</button>
+          <button class="subview-btn ${isSheetMode ? 'active' : ''}" data-bis-subview="sheet" type="button">Character Sheet</button>
           <button class="subview-btn ${isTalentsMode ? 'active' : ''}" data-bis-subview="talents" type="button">Talent Trees</button>
+          <button class="subview-btn ${isTableMode ? 'active' : ''}" data-bis-subview="table" type="button">Spreadsheet</button>
         </div>
-        ${!isTalentsMode ? presetPills : ''}
+        <div class="bis-selects">
+          <select id="specSelect" class="bis-select" aria-label="Select class and spec">${specOptgroups}</select>
+          <select id="presetSelect" class="bis-select bis-select-preset" aria-label="Select BiS preset">${presetOptions}</select>
+        </div>
       </div>
       <div class="pill-group">
         ${!isTalentsMode && activeWeights ? `
@@ -362,7 +598,7 @@ export function renderBisGrid(root, ctx) {
             &#9878; Stat Weights${activeWeights.isCustom ? ' *' : ''}
           </button>
         ` : ''}
-        ${!isTalentsMode && activeSpec.presets.length > 1 ? `
+        ${isTableMode && activeSpec.presets.length > 1 ? `
           <button class="btn btn-sm ${state.compareMode ? 'btn-active' : ''}" id="toggleCompareBtn" type="button">
             &#8644; Compare Presets
           </button>
@@ -373,13 +609,17 @@ export function renderBisGrid(root, ctx) {
             ${cmpEval ? formatDeltaBadge(cmpEval.totalDeltaOutput, cmpEval.unit, cmpEval.anyEffects, { showZero: true, deltaEp: cmpEval.totalDeltaEp, prefix: 'Set ' }) : ''}
           ` : ''}
         ` : ''}
-        ${!isTalentsMode ? '<button class="btn btn-sm" id="toggleAllSpecsBtn" type="button">All Specs Grid</button><button class="btn btn-sm" id="resetSortBtn" type="button">Reset Sort</button>' : ''}
+        ${!isTalentsMode ? '<button class="btn btn-sm" id="toggleAllSpecsBtn" type="button">All Specs Grid</button>' : ''}
+        ${isTableMode ? '<button class="btn btn-sm" id="resetSortBtn" type="button">Reset Sort</button>' : ''}
       </div>
     </div>
 
     ${!isTalentsMode && state.weightsPanelOpen ? renderWeightsPanel(activeSpec, activeWeights) : ''}
 
-    ${isTalentsMode ? '<div id="talentViewerMount"></div>' : `
+    ${isTalentsMode ? '<div id="talentViewerMount"></div>' : isSheetMode ? `
+      ${renderPaperdoll(activeSpec, activePreset, overlayRaider, overlayEval, setEval, owned, talentsSplit, ownedItemsCount, totalEquippedSlots, ownedEncCount, totalEncCount, pct)}
+      ${renderSlotRankings(activeSpec, activePreset, overlayRaider, activeWeights, q)}
+    ` : `
     <div class="sheet-wrap sheet-wrap-tall">
       <table class="sheet">
         <thead>
@@ -501,6 +741,22 @@ function bindBisEvents(root, ctx, activeSpec, activePreset) {
 
   root.querySelector('#openTalentsTabBtn')?.addEventListener('click', () => {
     state.bisSubView = 'talents';
+    notify();
+  });
+
+  root.querySelector('#specSelect')?.addEventListener('change', (e) => {
+    state.allSpecsOverview = false;
+    state.selectedSpecId = e.target.value;
+    const sp = state.data.specs.find((s) => s.id === state.selectedSpecId);
+    state.selectedPresetId = sp?.presets[0]?.id || '';
+    state.talentDraftSpecId = '';
+    saveLastSpec();
+    notify();
+  });
+
+  root.querySelector('#presetSelect')?.addEventListener('change', (e) => {
+    state.selectedPresetId = e.target.value;
+    state.talentDraftSpecId = '';
     notify();
   });
 

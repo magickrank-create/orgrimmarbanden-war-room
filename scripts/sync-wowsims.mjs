@@ -1824,7 +1824,7 @@ async function main() {
     talentsByClass[ck] = { rows: maxRow + 1, cols: maxCol + 1, trees: treesOut };
   }
 
-  console.log('[4.5/5] Computing Phase-aware Ranked Alt #1 & Alt #2 recommendations...');
+  console.log('[4.5/5] Computing Phase-aware Ranked Alt #1-#4 recommendations...');
   const pairedSlot = {
     finger1: 'finger2', finger2: 'finger1',
     trinket1: 'trinket2', trinket2: 'trinket1',
@@ -1971,7 +1971,7 @@ async function main() {
         if (pSlot && pr.slots[pSlot]?.item) seen.add(pr.slots[pSlot].item.name.toLowerCase());
         altsList.forEach((a) => seen.add(a.name.toLowerCase()));
 
-        const wantAlts = sl.needsHordeSwap ? 3 : 2;
+        const wantAlts = sl.needsHordeSwap ? 5 : 4;
         const bisIsPremierHwl = PREMIER_HWL_RE.test(bisItem.name);
         let premierHwlCount = altsList.filter((a) => PREMIER_HWL_RE.test(a.name)).length;
 
@@ -2079,7 +2079,7 @@ async function main() {
               scored.push({ cand, score });
             }
             scored.sort((a, b) => b.score - a.score);
-            for (const { cand } of scored.slice(0, 12)) {
+            for (const { cand } of scored.slice(0, 20)) {
               if (altsList.length >= wantAlts) break;
               const fmt = formatResolvedItem(cand, null, 'wowsims');
               tryPushAlt(fmt, fmt.sourceType === 'Raid' ? 'Raid Alt' : 'EP Alt');
@@ -2157,7 +2157,7 @@ async function main() {
           }
 
           scored.sort((a, b) => b.score - a.score);
-          for (const { cand, isSib } of scored.slice(0, 18)) {
+          for (const { cand, isSib } of scored.slice(0, 30)) {
             if (altsList.length >= wantAlts) break;
             const fmt = formatResolvedItem(cand, null, 'wowsims');
             const badge = isSib ? 'Sim Alt' : (fmt.sourceType === 'Raid' ? 'Raid Alt' : 'EP Alt');
@@ -2185,7 +2185,7 @@ async function main() {
             sl.item = prom;
           }
         }
-        sl.alts = altsList.slice(0, 2);
+        sl.alts = altsList.slice(0, 4);
       }
     }
   }

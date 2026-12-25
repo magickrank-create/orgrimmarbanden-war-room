@@ -2296,7 +2296,7 @@ foreach ($ck in $talentClasses) {
 }
 Write-Host ("      Loaded {0} classes / {1} talent nodes." -f $talentsByClass.Count, $totalTreeTalents)
 
-Write-Host '[4.5/5] Computing Phase-aware Ranked Alt #1 & Alt #2 recommendations...'
+Write-Host '[4.5/5] Computing Phase-aware Ranked Alt #1-#4 recommendations...'
 
 $CasterSpecs = @('druid/balance', 'mage/dps', 'priest/dps', 'shaman/elemental', 'warlock/dps')
 $HealerSpecs = @('druid/restoration', 'paladin/holy', 'priest/healer', 'shaman/restoration')
@@ -2544,7 +2544,7 @@ foreach ($sp in $specsOut) {
                 }
             }
 
-            $wantAlts = if ($sl.Contains('needsHordeSwap') -and $sl['needsHordeSwap']) { 3 } else { 2 }
+            $wantAlts = if ($sl.Contains('needsHordeSwap') -and $sl['needsHordeSwap']) { 5 } else { 4 }
             $bisIsPremierHwl = ([string]$bisItem.name -match $PremierHwlRegex)
 
             # Helper via dot-compatible inline closure logic using hashtable state
@@ -2640,7 +2640,7 @@ foreach ($sp in $specsOut) {
                         if ($scObj.baseScore -le 0) { continue }
                         [void]$scored.Add(@{ item = $cand; score = $scObj.score })
                     }
-                    $top = @($scored | Sort-Object { [double]$_.score } -Descending | Select-Object -First 12)
+                    $top = @($scored | Sort-Object { [double]$_.score } -Descending | Select-Object -First 20)
                     foreach ($pick in $top) {
                         if ($altsList.Count -ge $wantAlts) { break }
                         $fmt = Format-ResolvedItem $pick.item $null 'wowsims'
@@ -2737,7 +2737,7 @@ foreach ($sp in $specsOut) {
                     [void]$scored.Add(@{ item = $cand; score = $finalScore; isSib = $isSib })
                 }
 
-                $top = @($scored | Sort-Object { [double]$_.score } -Descending | Select-Object -First 18)
+                $top = @($scored | Sort-Object { [double]$_.score } -Descending | Select-Object -First 30)
                 foreach ($pick in $top) {
                     if ($altsList.Count -ge $wantAlts) { break }
                     $fmt = Format-ResolvedItem $pick.item $null 'wowsims'
@@ -2769,7 +2769,7 @@ foreach ($sp in $specsOut) {
                     if ($altsList.Count -gt 1) { $altsList.RemoveAt(0) } else { $altsList.Clear() }
                 }
             }
-            $sl.alts = @($altsList | Select-Object -First 2)
+            $sl.alts = @($altsList | Select-Object -First 4)
         }
     }
 }

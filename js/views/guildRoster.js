@@ -16,20 +16,20 @@ import {
   wowheadSpellDataAttr,
   wowheadSpellUrl,
   wowheadUrl,
-} from '../constants.js?v=forever17';
+} from '../constants.js?v=forever18';
 import {
   evaluateRaiderAgainstPreset,
   notify,
   saveLastSpec,
   saveSelectedChar,
   state,
-} from '../state.js?v=forever17';
+} from '../state.js?v=forever18';
 import {
   evaluateSetUpgrades,
   formatDeltaBadge,
   formatOutputNumber,
   getActiveEpWeights,
-} from '../statWeights.js?v=forever17';
+} from '../statWeights.js?v=forever18';
 
 function getRaiderSpec(raider) {
   return state.data?.specs?.find((s) => s.id === raider.specId) || null;

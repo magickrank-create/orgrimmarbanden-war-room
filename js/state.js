@@ -1,4 +1,4 @@
-import { SLOT_ORDER } from './constants.js?v=forever17';
+import { SLOT_ORDER } from './constants.js?v=forever18';
 
 const STORAGE_OWNED = 'wowforever_bis_owned_v1';
 const STORAGE_DENSITY = 'wowforever_bis_density_v1';
@@ -19,7 +19,7 @@ export const state = {
   rawRoster: null,
   roster: null,
   view: 'bis',
-  bisSubView: 'gear', // 'gear' | 'talents'
+  bisSubView: 'sheet', // 'sheet' | 'talents' | 'table'
   weightsPanelOpen: false,
   customEpWeights: {},
   selectedEpPresetBySpec: {},
