@@ -14,7 +14,7 @@ import {
   wowheadSpellDataAttr,
   wowheadSpellUrl,
   wowheadUrl,
-} from '../constants.js?v=forever18';
+} from '../constants.js?v=forever19';
 import {
   encodeShareHash,
   evaluateRaiderAgainstPreset,
@@ -25,7 +25,7 @@ import {
   saveSelectedChar,
   state,
   toggleOwnedSlot,
-} from '../state.js?v=forever18';
+} from '../state.js?v=forever19';
 import {
   STAT_LABELS,
   compareItems,
@@ -37,8 +37,8 @@ import {
   resetCustomEpWeights,
   scoreEnchant,
   setCustomEpWeight,
-} from '../statWeights.js?v=forever18';
-import { renderTalentViewer } from './talentViewer.js?v=forever18';
+} from '../statWeights.js?v=forever19';
+import { renderTalentViewer } from './talentViewer.js?v=forever19';
 
 function getRecentChangedMap() {
   const map = new Map();
@@ -499,17 +499,6 @@ export function renderBisGrid(root, ctx) {
   const isTableMode = state.bisSubView === 'table' || state.bisSubView === 'gear';
   const isSheetMode = !isTalentsMode && !isTableMode;
 
-  const specOptgroups = CLASS_ORDER.map((ck) => {
-    const cSpecs = specs.filter((s) => s.classKey === ck);
-    if (!cSpecs.length) return '';
-    return `<optgroup label="${escapeHtml(CLASS_NAMES[ck] || ck)}">${cSpecs.map((s) => `<option value="${escapeHtml(s.id)}" ${s.id === activeSpec.id ? 'selected' : ''}>${escapeHtml(CLASS_NAMES[ck] || s.className)} — ${escapeHtml(s.specName)}</option>`).join('')}</optgroup>`;
-  }).join('');
-
-  const presetOptions = activeSpec.presets.map((p) => {
-    const oLbl = ORIGIN_LABELS[p.origin] || 'WoWSims';
-    return `<option value="${escapeHtml(p.id)}" ${p.id === activePreset.id ? 'selected' : ''}>${escapeHtml(p.name)} — ${escapeHtml(p.phase)} (${escapeHtml(oLbl)})</option>`;
-  }).join('');
-
   let rows = SLOT_ORDER.map((slot, idx) => {
     const sl = activePreset.slots?.[slot] || null;
     const cmp = state.compareMode ? comparePreset?.slots?.[slot] || null : null;
@@ -581,15 +570,11 @@ export function renderBisGrid(root, ctx) {
     </div>
 
     <div class="ribbon-row">
-      <div class="pill-group" style="flex:1;min-width:0;">
+      <div class="pill-group">
         <div class="subview-toggle" role="tablist" aria-label="BiS Spec Mode">
           <button class="subview-btn ${isSheetMode ? 'active' : ''}" data-bis-subview="sheet" type="button">Character Sheet</button>
           <button class="subview-btn ${isTalentsMode ? 'active' : ''}" data-bis-subview="talents" type="button">Talent Trees</button>
           <button class="subview-btn ${isTableMode ? 'active' : ''}" data-bis-subview="table" type="button">Spreadsheet</button>
-        </div>
-        <div class="bis-selects">
-          <select id="specSelect" class="bis-select" aria-label="Select class and spec">${specOptgroups}</select>
-          <select id="presetSelect" class="bis-select bis-select-preset" aria-label="Select BiS preset">${presetOptions}</select>
         </div>
       </div>
       <div class="pill-group">
@@ -741,22 +726,6 @@ function bindBisEvents(root, ctx, activeSpec, activePreset) {
 
   root.querySelector('#openTalentsTabBtn')?.addEventListener('click', () => {
     state.bisSubView = 'talents';
-    notify();
-  });
-
-  root.querySelector('#specSelect')?.addEventListener('change', (e) => {
-    state.allSpecsOverview = false;
-    state.selectedSpecId = e.target.value;
-    const sp = state.data.specs.find((s) => s.id === state.selectedSpecId);
-    state.selectedPresetId = sp?.presets[0]?.id || '';
-    state.talentDraftSpecId = '';
-    saveLastSpec();
-    notify();
-  });
-
-  root.querySelector('#presetSelect')?.addEventListener('change', (e) => {
-    state.selectedPresetId = e.target.value;
-    state.talentDraftSpecId = '';
     notify();
   });
 

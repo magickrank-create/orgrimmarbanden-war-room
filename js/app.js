@@ -11,10 +11,10 @@ import {
   sourceTagClass,
   wowheadItemDataAttr,
   wowheadUrl,
-} from './constants.js?v=forever18';
-import { downloadAddonDumpJson, downloadAddonDumpLua } from './exportDump.js?v=forever18';
-import { exportWorkbook } from './exportXlsx.js?v=forever18';
-import { compareItems, formatDeltaBadge, formatOutputNumber, getActiveEpWeights, scoreEnchant, scoreItem } from './statWeights.js?v=forever18';
+} from './constants.js?v=forever19';
+import { downloadAddonDumpJson, downloadAddonDumpLua } from './exportDump.js?v=forever19';
+import { exportWorkbook } from './exportXlsx.js?v=forever19';
+import { compareItems, formatDeltaBadge, formatOutputNumber, getActiveEpWeights, scoreEnchant, scoreItem } from './statWeights.js?v=forever19';
 import {
   applyShareHashIfPresent,
   loadPersistedState,
@@ -26,13 +26,13 @@ import {
   saveSidebarCollapsed,
   state,
   subscribe,
-} from './state.js?v=forever18';
-import { renderBisGrid } from './views/bisGrid.js?v=forever18';
-import { renderBossLoot } from './views/bossLoot.js?v=forever18';
-import { renderChangelog } from './views/changelog.js?v=forever18';
-import { renderConsumables } from './views/consumables.js?v=forever18';
-import { renderGuildRoster } from './views/guildRoster.js?v=forever18';
-import { renderOverrideStudio } from './views/overrideStudio.js?v=forever18';
+} from './state.js?v=forever19';
+import { renderBisGrid } from './views/bisGrid.js?v=forever19';
+import { renderBossLoot } from './views/bossLoot.js?v=forever19';
+import { renderChangelog } from './views/changelog.js?v=forever19';
+import { renderConsumables } from './views/consumables.js?v=forever19';
+import { renderGuildRoster } from './views/guildRoster.js?v=forever19';
+import { renderOverrideStudio } from './views/overrideStudio.js?v=forever19';
 
 const appEl = document.getElementById('app');
 const viewRoot = document.getElementById('viewRoot');
@@ -199,6 +199,8 @@ function shortRole(role) {
   return role;
 }
 
+const lastSpecByClass = {};
+
 function renderSidebar() {
   if (!state.data) return;
   const specs = state.data.specs;
@@ -206,10 +208,101 @@ function renderSidebar() {
     state.selectedSpecId = specs[0]?.id || '';
   }
   const activeSpec = specs.find((s) => s.id === state.selectedSpecId);
-  if (activeSpec && !activeSpec.presets.some((p) => p.id === state.selectedPresetId)) {
-    state.selectedPresetId = activeSpec.presets[0]?.id || '';
+  if (activeSpec) {
+    lastSpecByClass[activeSpec.classKey] = activeSpec.id;
+    if (!activeSpec.presets.some((p) => p.id === state.selectedPresetId)) {
+      state.selectedPresetId = activeSpec.presets[0]?.id || '';
+    }
   }
-  if (!sidebarRolePills || !sidebarClassTree) return;
+  if (!sidebarClassTree) return;
+
+  const activeClassKey = activeSpec?.classKey || '';
+  sidebarClassTree.innerHTML = CLASS_ORDER.map((classKey) => {
+    const classSpecs = specs.filter((s) => s.classKey === classKey);
+    if (!classSpecs.length) return '';
+    const isActiveClass = classKey === activeClassKey;
+    const cColor = CLASS_COLORS[classKey] || '#cbd5e1';
+
+    return `
+      <div class="class-group ${isActiveClass ? 'expanded' : ''}">
+        <button class="class-btn ${isActiveClass ? 'has-active' : ''}" data-class-select="${classKey}" type="button" title="${escapeHtml(CLASS_NAMES[classKey])}">
+          <img class="class-crest" src="${classIconUrl(classKey)}" alt="" loading="lazy" />
+          <span class="nav-label" style="color:${cColor};">${escapeHtml(CLASS_NAMES[classKey])}</span>
+          <span class="spec-role-tag">${classSpecs.length}</span>
+        </button>
+        ${isActiveClass ? `
+          <div class="sidebar-class-selects">
+            <label class="sidebar-select-label">Spec</label>
+            <select class="sidebar-select" data-sidebar-spec-select aria-label="Select spec for ${escapeHtml(CLASS_NAMES[classKey])}">
+              ${classSpecs.map((sp) => `<option value="${escapeHtml(sp.id)}" ${sp.id === state.selectedSpecId ? 'selected' : ''}>${escapeHtml(sp.specName)}</option>`).join('')}
+            </select>
+            ${activeSpec?.presets?.length ? `
+              <label class="sidebar-select-label">Set</label>
+              <select class="sidebar-select" data-sidebar-preset-select aria-label="Select set for ${escapeHtml(activeSpec.specName)}">
+                ${activeSpec.presets.map((pr) => `<option value="${escapeHtml(pr.id)}" ${pr.id === state.selectedPresetId ? 'selected' : ''}>${escapeHtml(pr.name)} (${escapeHtml(pr.phase)})</option>`).join('')}
+              </select>
+            ` : ''}
+          </div>
+        ` : ''}
+      </div>
+    `;
+  }).join('');
+
+  sidebarClassTree.querySelectorAll('[data-class-select]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const ck = btn.dataset.classSelect;
+      if (state.sidebarCollapsed) {
+        state.sidebarCollapsed = false;
+        saveSidebarCollapsed();
+        applySidebarState();
+      }
+      if (ck !== activeClassKey) {
+        const classSpecs = specs.filter((s) => s.classKey === ck);
+        const preferred = lastSpecByClass[ck] && classSpecs.find((s) => s.id === lastSpecByClass[ck]);
+        const nextSpec = preferred || classSpecs[0];
+        if (nextSpec) {
+          state.selectedSpecId = nextSpec.id;
+          state.selectedPresetId = nextSpec.presets[0]?.id || '';
+          lastSpecByClass[ck] = nextSpec.id;
+          state.talentDraftSpecId = '';
+          state.allSpecsOverview = false;
+          saveLastSpec();
+        }
+      }
+      if (state.view !== 'bis' && state.view !== 'consumables') state.view = 'bis';
+      notify();
+    });
+  });
+
+  sidebarClassTree.querySelectorAll('[data-sidebar-spec-select]').forEach((sel) => {
+    sel.addEventListener('click', (e) => e.stopPropagation());
+    sel.addEventListener('change', (e) => {
+      const nextId = e.target.value;
+      const sp = specs.find((s) => s.id === nextId);
+      if (!sp) return;
+      state.selectedSpecId = sp.id;
+      state.selectedPresetId = sp.presets[0]?.id || '';
+      lastSpecByClass[sp.classKey] = sp.id;
+      state.talentDraftSpecId = '';
+      state.allSpecsOverview = false;
+      if (state.view !== 'bis' && state.view !== 'consumables') state.view = 'bis';
+      state.mobileSidebarOpen = false;
+      saveLastSpec();
+      notify();
+    });
+  });
+
+  sidebarClassTree.querySelectorAll('[data-sidebar-preset-select]').forEach((sel) => {
+    sel.addEventListener('click', (e) => e.stopPropagation());
+    sel.addEventListener('change', (e) => {
+      state.selectedPresetId = e.target.value;
+      state.talentDraftSpecId = '';
+      state.allSpecsOverview = false;
+      state.view = 'bis';
+      state.mobileSidebarOpen = false;
+      notify();
+    });
+  });
 }
 
 function renderHeaderMeta() {

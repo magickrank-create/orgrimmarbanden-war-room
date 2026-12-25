@@ -94,7 +94,9 @@ a:hover { text-decoration: underline; }
 .app-layout.sidebar-collapsed .nav-section-title,
 .app-layout.sidebar-collapsed .role-mini-pills,
 .app-layout.sidebar-collapsed .class-chevron,
-.app-layout.sidebar-collapsed .spec-submenu { display: none; }
+.app-layout.sidebar-collapsed .spec-submenu,
+.app-layout.sidebar-collapsed .sidebar-class-selects,
+.app-layout.sidebar-collapsed .spec-role-tag { display: none; }
 .app-layout.sidebar-collapsed .nav-item,
 .app-layout.sidebar-collapsed .class-btn,
 .app-layout.sidebar-collapsed .officer-link { justify-content: center; padding-left: 0; padding-right: 0; }
@@ -789,6 +791,35 @@ body.density-compact .item-icon { width: 22px; height: 22px; }
 
 .needer-chip { display: inline-flex; align-items: center; gap: 5px; }
 .needer-delta { font-family: var(--mono); font-size: 10.5px; font-weight: 700; color: #4ade80; }
+
+/* ---- Sidebar Class Spec/Set Dropdowns ---- */
+.sidebar-class-selects {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px 10px 34px;
+}
+.sidebar-select-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-2);
+  margin-top: 2px;
+}
+.sidebar-select {
+  width: 100%;
+  background: var(--bg-0);
+  border: 1px solid var(--border-strong);
+  color: var(--text-0);
+  border-radius: 6px;
+  padding: 5px 7px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.sidebar-select:hover, .sidebar-select:focus {
+  outline: none;
+  border-color: var(--accent);
+}
 
 /* ---- BiS Spec / Preset Dropdowns ---- */
 .bis-selects {
