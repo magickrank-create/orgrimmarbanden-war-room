@@ -1087,9 +1087,10 @@ async function main() {
       specName: toTitleLabel(sid.split('/')[1]),
       role: 'DPS',
     };
-    const presetsTs = files.includes(`ui/specs/${sid}/presets.ts`)
+    const presetsTsRaw = files.includes(`ui/specs/${sid}/presets.ts`)
       ? await fetchText(`${RAW_BASE}ui/specs/${sid}/presets.ts`)
       : '';
+    const presetsTs = presetsTsRaw.replace(/^[ \t]*\/\/.*$/gm, '');
 
     const defaultConsumes = parsePresetsTsConsumables(presetsTs);
     let defaultsParsed = null;
@@ -1138,6 +1139,10 @@ async function main() {
 
     for (const tm of presetsTs.matchAll(/(?:(?:export\s+)?const\s+(\w+)\s*=\s*(?:PresetUtils\.)?)?makePresetTalents\(\s*['"]([^'"]+)['"]\s*,\s*SavedTalents\.create\(\s*\{\s*talentsString\s*:\s*['"]([^'"]+)['"]/g)) {
       if (tm[1]) talentVarToString.set(tm[1], tm[3]);
+      addTalentEntry(tm[2], tm[3]);
+    }
+    for (const tm of presetsTs.matchAll(/(?:(?:export\s+)?const\s+(\w+)\s*=\s*(?:PresetUtils\.)?)?makePresetTalents\(\s*['"]([^'"]+)['"]\s*,\s*['"]([^'"]*)['"]\s*\)/g)) {
+      if (tm[1] && tm[3]) talentVarToString.set(tm[1], tm[3]);
       addTalentEntry(tm[2], tm[3]);
     }
     for (const tm of presetsTs.matchAll(/(?:(?:export\s+)?const\s+(\w+)\s*=\s*(?:PresetUtils\.)?)?makePresetTalents\(\s*['"]([^'"]+)['"]\s*,\s*Defaults\.talents\s*\)/g)) {

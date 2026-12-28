@@ -1343,6 +1343,7 @@ foreach ($sid in ($specPaths.Keys | Sort-Object)) {
     $presetsTs = ''
     if ($files -contains "ui/specs/$sid/presets.ts") {
         $presetsTs = Fetch-Text ($RawBase + "ui/specs/$sid/presets.ts")
+        $presetsTs = [regex]::Replace($presetsTs, '(?m)^[ \t]*//.*$', '')
     }
 
     # Parse defaults.siml (+ any `use "..."`) FIRST so Defaults.talents is available
@@ -1411,6 +1412,11 @@ foreach ($sid in ($specPaths.Keys | Sort-Object)) {
     foreach ($tm in [regex]::Matches($presetsTs, "(?:(?:export\s+)?const\s+(\w+)\s*=\s*(?:PresetUtils\.)?)?makePresetTalents\(\s*['""]([^'""]+)['""]\s*,\s*SavedTalents\.create\(\s*\{\s*talentsString\s*:\s*['""]([^'""]+)['""]")) {
         $tVar = $tm.Groups[1].Value; $tName = $tm.Groups[2].Value; $tStr = $tm.Groups[3].Value
         if ($tVar) { $talentVarToString[$tVar] = $tStr }
+        & $addTalentEntry $tName $tStr
+    }
+    foreach ($tm in [regex]::Matches($presetsTs, "(?:(?:export\s+)?const\s+(\w+)\s*=\s*(?:PresetUtils\.)?)?makePresetTalents\(\s*['""]([^'""]+)['""]\s*,\s*['""]([^'""]*)['""]\s*\)")) {
+        $tVar = $tm.Groups[1].Value; $tName = $tm.Groups[2].Value; $tStr = $tm.Groups[3].Value
+        if ($tVar -and $tStr) { $talentVarToString[$tVar] = $tStr }
         & $addTalentEntry $tName $tStr
     }
     foreach ($tm in [regex]::Matches($presetsTs, "(?:(?:export\s+)?const\s+(\w+)\s*=\s*(?:PresetUtils\.)?)?makePresetTalents\(\s*['""]([^'""]+)['""]\s*,\s*Defaults\.talents\s*\)")) {
