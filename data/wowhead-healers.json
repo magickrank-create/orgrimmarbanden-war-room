@@ -54,7 +54,7 @@
         "elixirs": ["Greater Cleric's Elixir", "Greater Mageblood Elixir", "Elixir of the Owl"],
         "resourcePot": "Major Mana Potion",
         "conjured": "Demonic Rune",
-        "mhImbue": "Brilliant Mana Oil"
+        "mhImbue": "Lesser Mana Oil"
       },
       "presets": [
         {
@@ -163,7 +163,7 @@
         "elixirs": ["Greater Cleric's Elixir", "Greater Mageblood Elixir", "Elixir of the Owl", "Elixir of Cunning"],
         "resourcePot": "Major Mana Potion",
         "conjured": "Demonic Rune",
-        "mhImbue": "Brilliant Mana Oil"
+        "mhImbue": "Lesser Mana Oil"
       },
       "presets": [
         {

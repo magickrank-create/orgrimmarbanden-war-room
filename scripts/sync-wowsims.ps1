@@ -1058,8 +1058,11 @@ function Parse-SimlDocument([string]$Text) {
 
 function Parse-PresetsTsConsumables([string]$TsText) {
     $cons = [ordered]@{}
-    # Find DefaultConsumables or *Consumables ConsumesSpec.create({ ... })
-    $m = [regex]::Match($TsText, 'ConsumesSpec\.create\(\s*\{([\s\S]*?)\}\s*\)')
+    # Prefer BiSConsumables if present (e.g. warrior/protection), else first ConsumesSpec.create({ ... })
+    $m = [regex]::Match($TsText, '(?:export\s+)?const\s+BiSConsumables\s*=\s*ConsumesSpec\.create\(\s*\{([\s\S]*?)\}\s*\)')
+    if (-not $m.Success) {
+        $m = [regex]::Match($TsText, 'ConsumesSpec\.create\(\s*\{([\s\S]*?)\}\s*\)')
+    }
     if (-not $m.Success) { return $cons }
     $body = $m.Groups[1].Value
 

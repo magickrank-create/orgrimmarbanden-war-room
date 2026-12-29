@@ -861,7 +861,8 @@ async function main() {
 
   function parsePresetsTsConsumables(tsText) {
     const cons = {};
-    const m = tsText.match(/ConsumesSpec\.create\(\s*\{([\s\S]*?)\}\s*\)/);
+    const m = tsText.match(/(?:export\s+)?const\s+BiSConsumables\s*=\s*ConsumesSpec\.create\(\s*\{([\s\S]*?)\}\s*\)/)
+      || tsText.match(/ConsumesSpec\.create\(\s*\{([\s\S]*?)\}\s*\)/);
     if (!m) return cons;
     const body = m[1];
     const singleMap = {
